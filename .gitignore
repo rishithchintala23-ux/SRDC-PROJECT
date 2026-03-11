@@ -1,0 +1,41 @@
+# Virtual Environment
+srdc_env/
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Dataset (large files)
+data/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# OS files
+.DS_Store
+
+srdc_env/
+data/
+models/
+*.pt
+*.bin
+*.pkl
+*.h5
+srdc_env/
+models/
+data/
+__pycache__/
+*.pt
+*.bin
+*.safetensors
+*.pkl
+srdc_env/
+models/
+data/
+__pycache__/
+*.pt
+*.bin
+*.safetensors
+*.pkl
+.ipynb_checkpoints/

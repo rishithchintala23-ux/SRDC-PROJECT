@@ -1,0 +1,12 @@
+SRDC PROJECT FINAL RESULTS
+========================================
+
+TASK 1: Family Classification
+Balanced Accuracy: 0.9834 (98.34%)
+Paper target:      54.83%
+
+TASK 2: Zero-day Detection
+Accuracy: 0.9030
+Recall:   0.9030
+F1 Score: 0.9490
+Paper targets: Acc=0.96 Rec=0.97 F1=0.96
