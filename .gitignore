@@ -1,41 +1,42 @@
-# Virtual Environment
-srdc_env/
+# Python environments and generated caches
+.venv/
+.venv-*/
 venv/
-
-# Python cache
-__pycache__/
-*.pyc
-
-# Dataset (large files)
-data/
-
-# Jupyter
-.ipynb_checkpoints/
-
-# OS files
-.DS_Store
-
 srdc_env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.cache/
+.huggingface/
+
+# Local data and model artifacts
 data/
 models/
+encoded/
 *.pt
+*.pth
 *.bin
+*.safetensors
 *.pkl
+*.pickle
+*.ckpt
 *.h5
-srdc_env/
-models/
-data/
-__pycache__/
-*.pt
-*.bin
-*.safetensors
-*.pkl
-srdc_env/
-models/
-data/
-__pycache__/
-*.pt
-*.bin
-*.safetensors
-*.pkl
-.ipynb_checkpoints/
+*.onnx
+*.onnx.data
+*.gguf
+
+# Local environment and credentials
+.env
+.env.*
+!.env.example
+credentials.json
+*credentials*.json
+*.pem
+*.key
+*.pfx
+*.p12
+
+.DS_Store

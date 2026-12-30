@@ -1,5 +1,6 @@
 import hashlib
-from io import BytesIO
+from importlib.util import find_spec
+from io import BytesIO, StringIO
 from pathlib import Path
 import tempfile
 from types import SimpleNamespace
@@ -11,6 +12,25 @@ from scripts import validate_checkpoints as validator
 
 
 class ModelCompatibilityTests(unittest.TestCase):
+    @unittest.skipUnless(find_spec("torch") and find_spec("transformers"),
+                         "validation environment is required for the GPT-2 smoke test")
+    def test_random_gpt2_cpu_forward(self):
+        import torch
+        from transformers import GPT2Config, GPT2Model
+
+        config = GPT2Config(vocab_size=64, n_positions=16, n_embd=16, n_layer=1, n_head=2,
+                            bos_token_id=1, eos_token_id=2, pad_token_id=2, use_cache=False)
+        with torch.random.fork_rng(devices=[]):
+            torch.manual_seed(42)
+            model = GPT2Model(config).eval()
+        ids = torch.tensor([[1, 5 + slot, 2, 2] for slot in range(7)])
+        mask = torch.tensor([[1, 1, 1, 0]] * 7)
+        with torch.inference_mode():
+            hidden = model(input_ids=ids, attention_mask=mask).last_hidden_state
+        self.assertEqual(tuple(hidden.shape), (7, 4, 16))
+        self.assertEqual(hidden.device.type, "cpu")
+        self.assertTrue(torch.isfinite(hidden).all().item())
+
     def test_inventory_hashes_raw_bytes(self):
         data = b"test fixture; no serialized objects"
         with BytesIO(data) as stream:
@@ -26,6 +46,20 @@ class ModelCompatibilityTests(unittest.TestCase):
                 self.assertEqual(validator.architecture_candidates(shapes), [name])
                 shapes["network.0.weight"] = (widths[1], 11 * 768)
                 self.assertEqual(validator.architecture_candidates(shapes), [])
+
+    def test_deep_family_head_matches_source_final_layer_index(self):
+        shapes = validator.head_shapes(validator.HEADS["development-family"])
+        self.assertEqual(shapes["network.15.weight"], (12, 256))
+        self.assertNotIn("network.16.weight", shapes)
+
+    def test_inspection_requires_explicit_approval(self):
+        with patch.object(validator, "inspect_checkpoint") as inspect:
+            with patch("sys.stderr", new_callable=StringIO):
+                with self.assertRaises(SystemExit) as result:
+                    validator.main(["--inspect", "fixture.pth", "--isolated",
+                                    "--sha256", "0" * 64])
+            self.assertEqual(result.exception.code, 2)
+            inspect.assert_not_called()
 
     def test_pooling_shape_alone_does_not_establish_axis(self):
         shapes = {

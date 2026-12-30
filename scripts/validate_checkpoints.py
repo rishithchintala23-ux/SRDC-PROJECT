@@ -22,6 +22,13 @@ HEADS = {
 }
 
 
+def linear_index(layer, widths):
+    # The deep family head omits dropout after its last BatchNorm/ReLU pair.
+    if widths == HEADS["development-family"] and layer == len(widths) - 2:
+        return layer * 4 - 1
+    return layer * 4
+
+
 def ordered_report(report, order):
     """Accept normalized text only. None means unavailable; empty means observed idle."""
     if set(report) != set(order) or any(not isinstance(report[key], str) for key in order):
@@ -42,7 +49,7 @@ def inventory_file(path, stream):
 def head_shapes(widths):
     expected = {}
     for layer, (inputs, outputs) in enumerate(zip(widths, widths[1:])):
-        index = layer * 4
+        index = linear_index(layer, widths)
         expected[f"network.{index}.weight"] = (outputs, inputs)
         expected[f"network.{index}.bias"] = (outputs,)
         if layer < len(widths) - 2:
@@ -121,7 +128,9 @@ def smoke_head(torch, state, candidate, repeats):
         layers.append(nn.Linear(inputs, outputs))
         if index < len(widths) - 2:
             # Dropout is identity in eval mode and keeps the original parameter indices.
-            layers.extend((nn.BatchNorm1d(outputs), nn.ReLU(), nn.Identity()))
+            layers.extend((nn.BatchNorm1d(outputs), nn.ReLU()))
+            if linear_index(index + 1, widths) == len(layers) + 1:
+                layers.append(nn.Identity())
     model = nn.Module()
     model.network = nn.Sequential(*layers)
     model.load_state_dict(state, strict=True)
@@ -174,13 +183,16 @@ def main(argv=None):
     parser.add_argument("--sha256", help="Expected SHA-256 from a trusted manifest")
     parser.add_argument("--isolated", action="store_true",
                         help="Confirm execution in an externally isolated offline environment")
+    parser.add_argument("--approve-load", action="store_true",
+                        help="Confirm explicit approval and independent provenance verification")
     parser.add_argument("--head-smoke", type=int, default=0, metavar="WARM_RUNS")
     parser.add_argument("--threads", type=int, default=1)
     args = parser.parse_args(argv)
     if args.inspect and (
-        not args.isolated or not re.fullmatch(r"[a-fA-F0-9]{64}", args.sha256 or "")
+        not args.isolated or not args.approve_load
+        or not re.fullmatch(r"[a-fA-F0-9]{64}", args.sha256 or "")
     ):
-        parser.error("--inspect requires --isolated and a pinned --sha256")
+        parser.error("--inspect requires --isolated, --approve-load and an independently verified --sha256")
     if not 0 <= args.head_smoke <= 1000 or not 1 <= args.threads <= 32:
         parser.error("expected 0–1000 warm runs and 1–32 CPU threads")
     try:

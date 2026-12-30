@@ -1,13 +1,26 @@
 # SRDC checkpoint compatibility matrix
 
-The artifact directory `D:\SRDC-Workspace\models` was unavailable during Phase 2. No checkpoint filenames, sizes, SHA-256 hashes, tensor values or training revisions were verified. The first four rows list source-referenced candidates, with no claim that they are the four intended artifacts. File names and compatible tensor dimensions cannot identify training provenance or feature order.
+## Local byte inventory
+
+Paths are relative to `D:\SRDC-Workspace\models`. The files were hashed without deserialization. Folder names are supplied labels and establish neither chronology nor model quality.
+
+| File | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `new/srdc_family_BEST.pth` | 514,331,407 | `f4c361c21289fe677dc944d6393356d5def03370a09e5e618383bdc7b4e08ec4` |
+| `new/srdc_zero_day_BEST.pth` | 500,569,159 | `2d036f9cc5cc149a6b9a7f70e1057f8ef362da3308488d456d1924beb41aa695` |
+| `old/srdc_family_BEST.pth` | 497,851,811 | `940521dab99919b21f79b465b679c5d2f022cc789f0115c3d38f5e247d5f8942` |
+| `old/srdc_zero_day_BEST.pth` | 497,821,403 | `dbdabd6f5247c1c86154277587fd66dfcadfcea8044a9fb062110096ecf00450` |
+
+All four digests differ. Each old/new pair shares its basename with the same reference source save targets, so the binary pair is associated with the candidate two-class path and the family pair with the candidate twelve-class path. Exact architecture, training revision, tokenizer files, feature order and metrics for each actual artifact require producer records and an approved check. A size difference alone cannot explain which tensors or metadata changed.
+
+## Source candidates
 
 | Source-referenced candidate | Expected keys and dimensions | Source match and remaining evidence |
 | --- | --- | --- |
 | `task2_fixed_best.pt` | `network.0.weight [1024, 5376]`, `network.4.weight [512, 1024]`, `network.8.weight [2, 512]`, associated biases and two BatchNorms | `scripts/fix_task2.py` saves it and `scripts/final_detector.py` loads it with the local adapted GPT-2 encoder. Need checkpoint hash, exact encoder and encoding manifest used by `all_encoded.pt`. |
 | `task1_paper_v2_best.pt` | `network.{0,4,8,12,15}.weight` with widths 5376 → 2048 → 1024 → 512 → 256 → 12, associated biases and four BatchNorms | `scripts/final_detector.py` and `scripts/final_comparison_report.py` load it alongside the upstream RDC-GPT encoder. Need checkpoint hash, actual training encoder and family normalization mean/std with split provenance. |
-| `srdc_zero_day_BEST.pth` | `gpt2model.*` plus `fc1.weight [2, 344064]` and `fc1.bias [2]` | Reference Shield backend input. Compare to `project/SRDC/srdc_maxpooling_training.py`. Need hash, training run, tokenizer and report-to-text contract. |
-| `srdc_family_BEST.pth` | `gpt2model.*` plus `fc1.weight [12, 344064]` and `fc1.bias [12]` | Reference Shield backend input and same trainer's family configuration. Need hash, label manifest, training run and tokenizer. |
+| Both `srdc_zero_day_BEST.pth` files | Candidate `gpt2model.*` plus `fc1.weight [2, 344064]` and `fc1.bias [2]` | Reference `project/SRDC/srdc_maxpooling_training.py` saves this basename for the binary task, and `srdc_shield_backend.py` expects it. `project/SRDC/kaggle_training_notebook.py` invokes the trainer for the binary split. Verify the run manifest separately for each digest. |
+| Both `srdc_family_BEST.pth` files | Candidate `gpt2model.*` plus `fc1.weight [12, 344064]` and `fc1.bias [12]` | The same reference trainer saves this basename for the family task, the Kaggle wrapper invokes it, and Shield loads it. Verify the run and numeric label manifest separately for each digest. |
 | Official LSTM baseline | `gpt2model.*`, `lstm.weight_ih_l0 [4H, 768]`, `lstm.weight_hh_l0 [4H, H]`, two LSTM biases, `fc1.weight [classes, 7H]`. Binary sets `H=128`, family `H=1024`. | Both official launchers import LSTM. The public code does not link an exact checkpoint to the paper's result. [Official repository](https://github.com/iDC-NEU/SRDC) |
 | Official alternative poolers | `gpt2model.*` plus `fc1.weight [classes, 7 × 1024 × C]`. Max and average pooling have no learned parameters. | Candidate matches can overlap. Hidden-axis pooling with `C=48` also produces 344,064 features, the same width as reference time-axis pooling with 64 positions and width 768. Source provenance or golden logits must resolve axis and pooling kind. |
 
