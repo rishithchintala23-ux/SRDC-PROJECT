@@ -1,6 +1,6 @@
 # SRDC local companion architecture
 
-Phase 3A implements a local Chrome Native Messaging host. Chrome launches a short-lived process and communicates over standard input and output. The host has no HTTP listener, browser-control integration, or remote intelligence client. It supports explicitly requested simulation and metadata workflows. The four real checkpoints remain uninspected, and real inference is unavailable.
+Phases 3A and 3B implement a local Chrome Native Messaging host. Chrome launches a short-lived process and communicates over standard input and output. The host has no HTTP listener or browser-control integration. It supports explicitly requested simulation, metadata workflows and opt-in, read-only reputation lookups. The four real checkpoints remain uninspected, and real inference is unavailable.
 
 ## Components
 
@@ -11,7 +11,8 @@ Phase 3A implements a local Chrome Native Messaging host. Chrome launches a shor
 | `src/srdc/report.py`, `src/srdc/inference.py` | Phase 2B report validation and ordered feature adapters, reused with the mock engine |
 | `src/srdc/file_hashing.py` | Read-only handles for local operator-approved files and bounded, streaming SHA-256 |
 | `src/srdc/storage.py` | SQLite privacy settings, scan metadata and retention |
-| `src/srdc/threat_intelligence.py` | Future provider interface and a local mock returning `no_lookup_performed` |
+| `src/srdc/threat_intelligence.py`, `src/srdc/virustotal.py`, `src/srdc/risk.py` | Observable validation, consent-scoped cache, read-only VirusTotal provider and advisory risk rules |
+| `src/srdc/credentials.py`, `src/srdc/reputation_quota.py` | Current-user Windows Credential Manager access and shared quota counters |
 
 ## Trust, privacy and file access
 
@@ -20,7 +21,7 @@ Phase 3A implements a local Chrome Native Messaging host. Chrome launches a shor
 - History defaults off. Opt-in only stores scan ID, UTC timestamp, task, status, simulated marker and caller-declared evidence source. No report text, score, file path, URL, digest, or credentials are stored. The hash endpoint does not create history. Entries expire after the configured 1–90 days and history is capped at 1,000 rows. Pruning occurs on startup and history reads or writes, not while the host is stopped. Clearing or disabling history removes rows transactionally. SQLite secure deletion is enabled for ordinary row deletion, but backups and filesystem copies are outside this policy.
 - Logs are structured stderr events with a fixed event name, a validated operation name and an outcome code. They omit request IDs and payloads, exception text, paths, digests, credentials and reports. Stdout is reserved for protocol frames. Use a separate protected log destination if an installer collects stderr.
 - The mock can process synthetic fixtures or explicitly submitted normalized reports. Every successful analysis says it is simulated, never emits model class labels or scores, and sets all five security-action flags to false. The companion has no workflow to block, delete, quarantine, release downloads or raise security alerts. An extension must render simulation as a test status only. Evidence source is a caller-declared label, not proof of provenance.
-- The threat intelligence mock does not contact VirusTotal and has no request route. A later real provider requires separate policy, user consent, credential storage, egress authorization and auditing. Even a digest can reveal which file was inspected.
+- Reputation lookup is disabled at startup. A protected operator config and credential are separate from the two consent gates. The only outbound transport is a fixed VirusTotal HTTPS GET; web targets are never visited and no scan submission is implemented. SQLite quota state contains request timing only, and the optional report cache is volatile. Review [provider licensing and privacy](THREAT_INTELLIGENCE.md) before deployment.
 
 ## Resource limits and failure handling
 

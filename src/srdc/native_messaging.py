@@ -13,8 +13,12 @@ import sys
 from threading import Timer
 
 from .companion import Companion, RequestError, decode_object, error_response
+from .credentials import read_virustotal_key
 from .file_hashing import HashError, local_path, open_grants
+from .reputation_quota import ReputationQuota
 from .storage import HistoryStore
+from .threat_intelligence import IntelligenceSession
+from .virustotal import VirusTotalProvider
 
 MAX_REQUEST_BYTES = 96 * 1024
 MAX_RESPONSE_BYTES = 64 * 1024
@@ -120,9 +124,29 @@ def load_host_config(path):
     if len(payload) > MAX_CONFIG_BYTES:
         raise RequestError("invalid_configuration")
     data = decode_object(payload)
-    if data.keys() != {"extension_ids", "database", "file_grants"} or not isinstance(data["database"], str):
+    required = {"extension_ids", "database", "file_grants"}
+    if (not required <= data.keys() <= required | {"virustotal"}
+            or not isinstance(data["database"], str)):
         raise RequestError("invalid_configuration")
     return data
+
+
+def intelligence_session(config, store):
+    if config is None:
+        return IntelligenceSession()
+    fields = {"terms_confirmed", "requests_per_minute", "requests_per_day", "timeout_seconds",
+              "cache_seconds", "cache_entries"}
+    if (not isinstance(config, dict) or config.keys() - fields
+            or config.get("terms_confirmed") is not True):
+        raise RequestError("invalid_configuration")
+    capacity = config.get("cache_entries", 64)
+    ttl = config.get("cache_seconds", 300)
+    if type(capacity) is not int or type(ttl) is not int:
+        raise RequestError("invalid_configuration")
+    quota = ReputationQuota(store, per_minute=config.get("requests_per_minute", 4),
+                            per_day=config.get("requests_per_day", 500))
+    provider = VirusTotalProvider(read_virustotal_key, quota, timeout=config.get("timeout_seconds", 4))
+    return IntelligenceSession(provider, ttl=ttl, capacity=capacity)
 
 
 def database_path(value):
@@ -158,8 +182,10 @@ def main(argv=None):
                 grants = open_grants(config["file_grants"], stack)
                 store = HistoryStore(database_path(config["database"]))
                 stack.callback(store.close)
+                intelligence = intelligence_session(config.get("virustotal"), store)
             return run_transport(sys.stdin.buffer, sys.stdout.buffer,
-                                 Companion(store, grants, log_event), terminate_on_timeout)
+                                 Companion(store, grants, log_event, intelligence=intelligence),
+                                 terminate_on_timeout)
     except (RequestError, HashError, sqlite3.Error, OSError, ValueError):
         log_event("startup", "host", "startup_rejected")
         return 1

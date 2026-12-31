@@ -1,5 +1,6 @@
-"""Version 1 companion request dispatch. This module has no network or model loader."""
+"""Version 1 companion request dispatch and advisory risk responses."""
 
+from dataclasses import asdict
 import json
 import re
 import sqlite3
@@ -8,7 +9,9 @@ import uuid
 from .file_hashing import HashError
 from .inference import BINARY_LABELS, FAMILY_LABELS, Classifier, ClassifierConfig, MockInferenceEngine
 from .report import unique_fields
+from .risk import assess
 from .storage import MAX_RETENTION_DAYS, utc_text
+from .threat_intelligence import IntelligenceSession
 
 VERSION = 1
 ID_FORMAT = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -16,6 +19,7 @@ MODEL_STATES = {"real": "unavailable_unvalidated", "mock": "available_simulated"
 OPERATIONS = {
     "health", "service.info", "model.availability", "behavior.analyze", "file.sha256",
     "history.list", "history.clear", "privacy.get", "privacy.set",
+    "privacy.intelligence.get", "privacy.intelligence.set", "intelligence.lookup",
 }
 NO_ACTION = {
     "block": False, "delete": False, "quarantine": False,
@@ -54,10 +58,11 @@ def require_keys(params, *keys):
 
 
 class Companion:
-    def __init__(self, store, grants, log=lambda _event, _operation, _outcome: None):
+    def __init__(self, store, grants, log=lambda _event, _operation, _outcome: None, *, intelligence=None):
         self.store = store
         self.grants = grants
         self.log = log
+        self.intelligence = intelligence if intelligence is not None else IntelligenceSession()
         engine = MockInferenceEngine()
         self.classifiers = {
             "binary": Classifier(ClassifierConfig("binary", "official-reference", BINARY_LABELS), engine),
@@ -103,6 +108,18 @@ class Companion:
     def dispatch(self, operation, params):
         if operation == "behavior.analyze":
             return self.analyze(params)
+        if operation == "intelligence.lookup":
+            require_keys(params, "kind", "value", "consent")
+            if type(params["consent"]) is not bool:
+                raise RequestError("invalid_params")
+            evidence, cached = self.intelligence.lookup(params["kind"], params["value"], params["consent"])
+            return {"reputation": asdict(evidence), "cached": cached, "risk": assess(evidence),
+                    "security_actions": dict(NO_ACTION)}
+        if operation == "privacy.intelligence.set":
+            require_keys(params, "online_enabled", "cache_enabled")
+            if any(type(value) is not bool for value in params.values()):
+                raise RequestError("invalid_params")
+            return self.intelligence.configure(params["online_enabled"], params["cache_enabled"])
         if operation == "file.sha256":
             require_keys(params, "grant_id")
             grant = params["grant_id"]
@@ -129,6 +146,8 @@ class Companion:
                     "operations": sorted(OPERATIONS), "security_actions": dict(NO_ACTION)}
         if operation == "model.availability":
             return dict(MODEL_STATES)
+        if operation == "privacy.intelligence.get":
+            return self.intelligence.preferences()
         if operation == "history.clear":
             self.store.clear()
             return {"cleared": True}

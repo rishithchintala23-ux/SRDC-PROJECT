@@ -25,8 +25,13 @@ A response uses `version`, `id`, `ok` and exactly one of `result` or `error`. Th
 | `history.clear` | `{}` | `cleared: true` |
 | `privacy.get` | `{}` | `history_enabled` and `retention_days` |
 | `privacy.set` | `history_enabled` (boolean), `retention_days` (integer 1–90) | Applied settings. Disabling clears history. |
+| `privacy.intelligence.get` | `{}` | Host-session `online_enabled`, `cache_enabled` and `provider_configured` |
+| `privacy.intelligence.set` | `online_enabled` (boolean), `cache_enabled` (boolean) | Applied session preferences. Both default false; disabling online intelligence clears the cache and disables cache use. |
+| `intelligence.lookup` | `kind` (`sha256` or `url`), `value` (string), `consent` (boolean confirmed for this observable) | Normalized `reputation` (provider, status, reason, simulated marker and four counts), `cached`, advisory `risk` and disabled `security_actions`. No raw observable or credential is returned. |
 
 The embedded report uses [the seven-stream schema](INFERENCE_FOUNDATION.md#seven-stream-report). An empty stream is observed inactivity. Null or missing evidence yields a successful response with `status: insufficient_evidence`, no class or scores and an explicit list of missing streams. All mock responses omit ransomware verdicts. The extension must never derive security decisions from them.
+
+Reputation operations use this same version 1 envelope. With online intelligence disabled, with consent denied, or on a provider failure, lookup returns `ok: true` and `reputation.status: unavailable` with a reason such as `online_disabled`, `consent_required`, `credential_unavailable`, `local_rate_limit`, `provider_quota`, or `timeout`. Missing reports are `unknown`, not an error or evidence of safety. Invalid observables use the envelope's `invalid_params` error. Use a connected native port to preserve explicitly enabled session preferences. A new process starts offline. Show the intended transmission to the user before sending `consent: true`. [Threat intelligence](THREAT_INTELLIGENCE.md) · [Risk policy](RISK_ASSESSMENT.md)
 
 ## Secure Windows host registration design
 
@@ -53,6 +58,8 @@ Match that same ID in the protected local configuration. The configuration is re
   "file_grants": {}
 }
 ```
+
+The optional `virustotal` object contains operator-controlled rate, cache and timeout settings only. Never include the API key in the config. See [operator setup](THREAT_INTELLIGENCE.md#consent-and-credentials).
 
 The approved per-user installer registers the full manifest path as the default value of `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.srdc.companion`. Apply user-scoped, least-privilege controls. Chrome checks both registry views. Verify the allowlist in the manifest and local config, and test both allowed and denied extension IDs. The extension service worker should be the only application component connecting to the host. Validate the sender and schema before forwarding UI requests. Avoid accepting arbitrary forwarded web-page or content-script messages. [Chrome registration and permissions](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 
