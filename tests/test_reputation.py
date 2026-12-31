@@ -32,8 +32,10 @@ class MockResponse(BytesIO):
         return self.read(size)
 
 
-def report(kind="file", *, malicious=0, suspicious=0, harmless=10, undetected=4, identifier=DIGEST):
+def report(kind="file", *, malicious=0, suspicious=0, harmless=10, undetected=4,
+           identifier=DIGEST, url=URL):
     return json.dumps({"data": {"type": kind, "id": identifier, "attributes": {
+        "url": url,
         "last_analysis_stats": {"malicious": malicious, "suspicious": suspicious,
                                "harmless": harmless, "undetected": undetected},
     }}}).encode()
@@ -72,6 +74,13 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(self.connection.request.call_count, 1)
         missing = self.provider.lookup_url(URL)
         self.assertEqual((missing.status, missing.reason), ("unknown", "report_not_found"))
+
+    def test_url_report_must_match_the_exact_requested_url(self):
+        self.connection.getresponse.return_value = MockResponse(
+            200, report("url", malicious=8, url=URL + "/different")
+        )
+        result = self.provider.lookup_url(URL)
+        self.assertEqual((result.status, result.reason), ("unavailable", "invalid_provider_response"))
 
     def test_quota_timeout_and_missing_credentials(self):
         self.credential.return_value = None

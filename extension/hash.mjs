@@ -1,0 +1,10 @@
+export const MAX_FILE_BYTES = 32 * 1024 ** 2;
+export async function hashFile(file, subtle = globalThis.crypto.subtle) {
+  if (!file || !Number.isSafeInteger(file.size) || file.size < 0 || file.size > MAX_FILE_BYTES) {
+    throw new Error("Choose a file of 32 MiB or less.");
+  }
+  const bytes = await file.arrayBuffer();
+  if (bytes.byteLength !== file.size) throw new Error("File could not be read completely.");
+  const digest = await subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}

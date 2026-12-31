@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {webcrypto} from "node:crypto";
+import test from "node:test";
+import {hashFile, MAX_FILE_BYTES} from "../../extension/hash.mjs";
+import {observeDownloads} from "../../extension/monitor.mjs";
+import {NativeClient} from "../../extension/native.mjs";
+import {authorizedSender, nativeReply, observable, validInternal} from "../../extension/protocol.mjs";
+import {companionSession} from "../../extension/session.mjs";
+import {downloadLabel, stateLabels, STATUS_LABELS} from "../../extension/ui-state.mjs";
+
+const digest = "a".repeat(64);
+const url = "https://fixture.example.org/item";
+const model = {real: "unavailable_unvalidated", mock: "available_simulated"};
+const prefs = online => ({online_enabled: online, cache_enabled: false, provider_configured: true, scope: "host_session"});
+const actions = {block: false, delete: false, quarantine: false, release_download: false, security_alert: false};
+
+function nativePort() {
+  let message, disconnect;
+  const sent = [];
+  return {
+    sent, onMessage: {addListener: callback => { message = callback; }},
+    onDisconnect: {addListener: callback => { disconnect = callback; }},
+    disconnect: () => disconnect(), postMessage: request => sent.push(request),
+    reply: value => message(value),
+  };
+}
+function evidence() {
+  return {
+    reputation: {provider: "virustotal", status: "clean_report", simulated: false, reason: null,
+      malicious: 0, suspicious: 0, harmless: 3, undetected: 2},
+    cached: false, security_actions: {...actions},
+    risk: {policy: "srdc.reputation.v1", severity: "informational",
+      reasons: ["report_has_harmless_votes_and_no_adverse_votes"], ai_inference: model.real,
+      simulated_ai_used: false, proves_safety: false, advisory_only: true},
+  };
+}
+function harness() {
+  let now = 1;
+  let sequence = 0;
+  const calls = [];
+  const client = {
+    connect() {},
+    close(reason) { session.reset(reason); },
+    async request(op, params) {
+      calls.push([op, params]);
+      return {ok: true, result: {
+        health: {status: "ready"}, "model.availability": model, "privacy.intelligence.get": prefs(false),
+        "privacy.intelligence.set": prefs(params?.online_enabled), "intelligence.lookup": evidence(),
+      }[op]};
+    },
+  };
+  const session = companionSession(client, {uuid: () => `ticket_${++sequence}`, now: () => now});
+  return {session, calls, advance: milliseconds => { now += milliseconds; },
+    submit: (op, params = {}, owner = "document_a") => session.submit({op, params}, owner)};
+}
+test("manifest uses only required permissions and no mock entry point", async () => {
+  const manifest = JSON.parse(await readFile(new URL("../../extension/manifest.json", import.meta.url), "utf8"));
+  assert.equal(manifest.manifest_version, 3);
+  assert.deepEqual(manifest.permissions.sort(), ["downloads", "nativeMessaging", "storage"]);
+  for (const key of ["host_permissions", "content_scripts", "externally_connectable", "web_accessible_resources"]) {
+    assert.equal(manifest[key], undefined);
+  }
+  assert.equal(manifest.background.service_worker, "worker.mjs");
+  const transport = await readFile(new URL("../../extension/ui-transport.mjs", import.meta.url), "utf8");
+  assert.match(transport, /development = false/);
+  assert.doesNotMatch(transport, /mock-ui/);
+});
+test("sender and message validation deny page origins and arbitrary paths", () => {
+  const runtime = {id: "fixture", getURL: path => `chrome-extension://fixture/${path}`};
+  assert(authorizedSender({id: "fixture", url: runtime.getURL("popup.html"), frameId: 0}, runtime));
+  assert(authorizedSender({id: "fixture", url: runtime.getURL("popup.html?dashboard=1")}, runtime));
+  for (const sender of [
+    {id: "other", url: runtime.getURL("popup.html")},
+    {id: "fixture", url: "https://fixture.example.org/"},
+    {id: "fixture", url: runtime.getURL("popup.html"), frameId: 2},
+    {id: "fixture", url: runtime.getURL("popup.html"), tab: {incognito: true}},
+  ]) assert(!authorizedSender(sender, runtime));
+  assert(!validInternal({op: "file.sha256", params: {path: "C:/secret"}}));
+  assert(!validInternal({op: "confirmLookup", params: {ticket: "ticket", consent: true}}));
+  assert.equal(observable("sha256", digest + "\n"), null);
+  assert.equal(observable("sha256", digest.toUpperCase()), digest);
+  assert.equal(observable("url", url), url);
+  for (const bad of [url+"?secret", url+"#fragment", "https://localhost/", "https://user@fixture.example.org/"]) {
+    assert.equal(observable("url", bad), null);
+  }
+});
+test("native requests correlate out of order and obey version 1", async () => {
+  const port = nativePort();
+  let nonce = 0;
+  const client = new NativeClient(() => port, () => {}, {id: () => `id_${++nonce}`});
+  client.connect();
+  const first = client.request("health");
+  const second = client.request("model.availability");
+  assert.deepEqual(port.sent[0], {version: 1, id: "id_1", op: "health", params: {}});
+  port.reply({version: 1, id: "id_2", ok: true, result: model});
+  port.reply({version: 1, id: "id_1", ok: true, result: {status: "ready"}});
+  assert.deepEqual(await first, {ok: true, result: {status: "ready"}});
+  assert.deepEqual(await second, {ok: true, result: model});
+});
+test("malformed native replies close the port and reject pending calls", async () => {
+  const port = nativePort();
+  const reasons = [];
+  const client = new NativeClient(() => port, reason => reasons.push(reason), {id: () => "id_a"});
+  client.connect();
+  const pending = client.request("health");
+  const rejected = assert.rejects(pending, /invalid_response/);
+  port.reply({version: 2, id: "id_a", ok: true, result: {status: "ready"}});
+  await rejected;
+  assert.deepEqual(reasons, ["invalid_response"]);
+});
+test("timeout and port disconnect fail without retries", async () => {
+  const first = nativePort();
+  let client = new NativeClient(() => first, () => {}, {timeout: 5, id: () => "id_a"});
+  client.connect();
+  await assert.rejects(client.request("health"), /timeout/);
+  assert.equal(first.sent.length, 1);
+  const second = nativePort();
+  client = new NativeClient(() => second, () => {}, {id: () => "id_b"});
+  client.connect();
+  const pending = assert.rejects(client.request("health"), /disconnected/);
+  second.disconnect();
+  await pending;
+  assert.equal(second.sent.length, 1);
+});
+test("lookup requires opt-in and owner-bound single-use consent", async () => {
+  const {submit, calls} = harness();
+  await submit("connect");
+  assert.equal((await submit("prepareLookup", {kind: "url", value: url})).error, "online_disabled");
+  await submit("setOnline", {enabled: true});
+  const review = (await submit("prepareLookup", {kind: "url", value: url})).value;
+  assert.equal(review.value, url);
+  assert(!calls.some(([op]) => op === "intelligence.lookup"));
+  const params = {ticket: review.ticket};
+  assert.equal((await submit("confirmLookup", params, "other_document")).error, "consent_required");
+  assert((await submit("confirmLookup", params)).ok);
+  assert.deepEqual(calls.at(-1), ["intelligence.lookup", {kind: "url", value: url, consent: true}]);
+  assert.equal((await submit("confirmLookup", params)).error, "consent_required");
+});
+test("consent expires and native reconnect resets online state and pending approval", async () => {
+  const {submit, calls, advance, session} = harness();
+  await submit("connect");
+  await submit("setOnline", {enabled: true});
+  const first = (await submit("prepareLookup", {kind: "sha256", value: digest})).value;
+  advance(60000);
+  assert.equal((await submit("confirmLookup", {ticket: first.ticket})).error, "consent_required");
+  const next = (await submit("prepareLookup", {kind: "sha256", value: digest})).value;
+  session.reset("disconnected");
+  await submit("connect");
+  assert.equal((await submit("snapshot")).value.online, false);
+  assert.equal((await submit("confirmLookup", {ticket: next.ticket})).error, "consent_required");
+  assert(!calls.some(([op]) => op === "intelligence.lookup"));
+});
+test("cancelled consent cannot be redeemed", async () => {
+  const {submit, calls} = harness();
+  await submit("connect");
+  await submit("setOnline", {enabled: true});
+  const {ticket} = (await submit("prepareLookup", {kind: "url", value: url})).value;
+  await submit("cancelLookup", {ticket});
+  assert.equal((await submit("confirmLookup", {ticket})).error, "consent_required");
+  assert(!calls.some(([op]) => op === "intelligence.lookup"));
+});
+test("native result validation rejects simulations, security actions, and unsafe claims", () => {
+  for (const update of [
+    result => { result.reputation.simulated = true; },
+    result => { result.security_actions.block = true; },
+    result => { result.risk.proves_safety = true; },
+    result => { result.reputation.malicious = -1; },
+  ]) {
+    const result = evidence();
+    update(result);
+    assert.equal(nativeReply({version: 1, id: "id", ok: true, result}, "id", "intelligence.lookup"), null);
+  }
+  assert(nativeReply({version: 1, id: "id", ok: true, result: evidence()}, "id", "intelligence.lookup").ok);
+});
+test("download monitoring stores only anonymous event counter and UTC timestamp", async () => {
+  let listener;
+  let data = {};
+  const downloads = {onCreated: {addListener: callback => { listener = callback; }}};
+  const storage = {get: async () => data, set: async next => { data = next; }};
+  observeDownloads(downloads, storage);
+  await Promise.all([listener({filename: "personal.txt", url, id: 7}), listener({filename: "another"})]);
+  assert.equal(data.downloadActivity.count, 2);
+  assert.deepEqual(Object.keys(data.downloadActivity).sort(), ["count", "lastSeen"]);
+  assert.equal(downloadLabel(data.downloadActivity), "2 · observed only");
+});
+test("browser hashing uses only bounded file bytes", async () => {
+  assert.equal(await hashFile(new Blob(["abc"]), webcrypto.subtle),
+    "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  await assert.rejects(hashFile({size: MAX_FILE_BYTES + 1, arrayBuffer: () => assert.fail()}, webcrypto.subtle), /32 MiB/);
+});
+test("UI labels distinguish download activity, AI state and four outcomes", () => {
+  assert.equal(downloadLabel(undefined), "No events yet");
+  assert.equal(stateLabels({connection: "connected", model, online: false}).model, "Unavailable · unvalidated");
+  assert.deepEqual(Object.values(STATUS_LABELS), ["Reputation unavailable", "Unknown reputation", "Clean report", "Malicious report"]);
+});

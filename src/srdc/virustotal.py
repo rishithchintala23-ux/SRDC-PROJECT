@@ -68,7 +68,7 @@ def read_report(response, deadline, clock):
                       parse_constant=reject_constant)
 
 
-def parse_report(payload, kind, identifier):
+def parse_report(payload, kind, identifier, requested_url=None):
     try:
         data = payload["data"]
         if data["type"] != kind:
@@ -76,7 +76,10 @@ def parse_report(payload, kind, identifier):
         reported_id = validate_sha256(data["id"])
         if kind == "file" and reported_id != identifier:
             raise ValueError()
-        stats = data["attributes"]["last_analysis_stats"]
+        attributes = data["attributes"]
+        if kind == "url" and (requested_url is None or attributes["url"] != requested_url):
+            raise ValueError()
+        stats = attributes["last_analysis_stats"]
         votes = {name: stats[name] for name in VOTE_FIELDS}
         if any(type(count) is not int or not 0 <= count <= 10000 for count in votes.values()):
             raise ValueError()
@@ -107,10 +110,11 @@ class VirusTotalProvider:
         return self._lookup("file", "files", validate_sha256(digest))
 
     def lookup_url(self, url):
-        encoded = base64.urlsafe_b64encode(validate_url(url).encode("ascii")).decode().rstrip("=")
-        return self._lookup("url", "urls", encoded)
+        requested = validate_url(url)
+        encoded = base64.urlsafe_b64encode(requested.encode("ascii")).decode().rstrip("=")
+        return self._lookup("url", "urls", encoded, requested)
 
-    def _lookup(self, kind, collection, identifier):
+    def _lookup(self, kind, collection, identifier, requested_url=None):
         try:
             api_key = self.credential()
         except OSError:
@@ -145,7 +149,8 @@ class VirusTotalProvider:
                     return unavailable("provider_access_denied")
                 if status != 200:
                     return unavailable("provider_error")
-                return parse_report(read_report(response, deadline, self.monotonic), kind, identifier)
+                return parse_report(read_report(response, deadline, self.monotonic),
+                                    kind, identifier, requested_url)
         except TimeoutError:
             return unavailable("timeout")
         except ProviderError as exc:

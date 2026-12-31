@@ -1,0 +1,68 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+:root {
+  color-scheme: light dark;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  --bg: #0b1425; --surface: #132137; --line: #304461;
+  --text: #edf4ff; --muted: #b3c5dd; --accent: #9bc4ff;
+  --button: #174b92; --button-text: #fff; --focus: #81b8ff;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #eef3fa; --surface: #fff; --line: #bac9dc;
+  --text: #10213c; --muted: #485d77; --accent: #164c96;
+  --button: #174b92; --button-text: #fff; --focus: #164c96;
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    color-scheme: light;
+    --bg: #eef3fa; --surface: #fff; --line: #bac9dc;
+    --text: #10213c; --muted: #485d77; --accent: #164c96;
+    --button: #174b92; --button-text: #fff; --focus: #164c96;
+  }
+}
+body { margin: 0; width: 410px; max-width: 100vw; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.5; }
+body.wide { width: min(820px, 100%); margin-inline: auto; }
+.brand { display: flex; align-items: center; gap: 12px; padding: 18px; background: var(--surface); border-bottom: 1px solid var(--line); }
+.brand h1 { font-size: 19px; line-height: 1.15; margin: 0; letter-spacing: -.02em; }
+.brand p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+.mark { display: grid; place-items: center; flex: 0 0 34px; height: 39px; background: var(--button); color: #fff; font-weight: 800; font-size: 19px; clip-path: polygon(50% 0,100% 16%,93% 64%,50% 100%,7% 64%,0 16%); }
+.dashboard { margin-left: auto; color: var(--accent); font-size: 12px; white-space: nowrap; }
+nav { display: flex; flex-wrap: wrap; gap: 4px; padding: 9px 13px; border-bottom: 1px solid var(--line); }
+nav button { padding: 6px 8px; border-color: transparent; background: transparent; color: var(--muted); }
+nav button[aria-current="page"] { color: var(--text); background: var(--surface); border-color: var(--line); }
+main { padding: 15px 18px 20px; }
+h2 { margin: 0 0 10px; font-size: 17px; letter-spacing: -.01em; }
+h3 { margin: 0; font-size: 15px; }
+.section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px; margin-bottom: 9px; }
+.section-head h2 { margin: 0; }
+.status-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.status-grid div, .card, .history-list li { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 11px; }
+dt, .hint { color: var(--muted); font-size: 12px; }
+dd { margin: 4px 0 0; font-weight: 650; }
+.hint { margin: 7px 0 0; overflow-wrap: anywhere; }
+.card { margin: 9px 0; display: grid; gap: 7px; }
+.card p { margin-block: 0; }
+label { font-weight: 600; }
+.check { display: flex; align-items: baseline; gap: 7px; }
+button, select, input { font: inherit; }
+button, select, input:not([type="checkbox"]):not([type="file"]) { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; color: var(--text); background: var(--bg); min-width: 0; }
+input[type="file"] { width: 100%; }
+button { cursor: pointer; font-weight: 600; }
+#connect, #review, dialog button[value="send"] { color: var(--button-text); background: var(--button); border-color: transparent; }
+button:disabled { opacity: .55; cursor: default; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.notice { background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); padding: 8px 10px; border-radius: 7px; margin: 0 0 10px; }
+.history-list { padding: 0; list-style: none; display: grid; gap: 7px; }
+dialog { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 16px; width: min(365px, calc(100% - 24px)); max-height: 85vh; }
+dialog::backdrop { background: #071222a8; }
+dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 115px; overflow: auto; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px; }
+.button-row { display: flex; flex-wrap: wrap; gap: 7px; }
+dialog .button-row { justify-content: flex-end; margin-top: 12px; }
+.development .brand { border-top: 3px solid var(--accent); }
+@media (max-width: 335px) {
+  .status-grid { grid-template-columns: 1fr; }
+  .brand { flex-wrap: wrap; }
+  .dashboard { margin-left: 0; }
+}
