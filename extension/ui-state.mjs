@@ -22,6 +22,8 @@ export const ERRORS = {
   provider_not_configured: "Online intelligence is not configured in the companion.",
   online_disabled: "Enable online intelligence in Privacy first.",
   consent_required: "Confirmation expired. Review the exact value again.",
+  withdrawal_unconfirmed: "The companion could not confirm withdrawal. Its session was closed.",
+  stale_report: "The provider report is older than the advisory freshness limit.",
   storage_busy: "Companion history is busy. Refresh before retrying.",
   storage_error: "Companion history is unavailable.",
   busy: "The companion is busy. Try again shortly.",

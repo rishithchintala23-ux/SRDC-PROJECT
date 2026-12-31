@@ -9,6 +9,7 @@ const show = (id, value) => { byId(id).hidden = !value; };
 let session = {connection: "disconnected", online: false, configured: false};
 let prepared = null;
 let historyReady = false;
+let historyPending = false;
 let busy = false;
 let fileRevision = 0;
 let panel = "overview";
@@ -64,6 +65,7 @@ function applyState(state) {
   }
   if (!connected) {
     historyReady = false;
+    historyPending = false;
     historyChange = null;
     if (historyConfirm.open) historyConfirm.close("cancel");
     document.getElementById("history-list").replaceChildren();
@@ -93,9 +95,11 @@ async function run(task) {
   } finally {
     busy = false;
     applyState(session);
+    if (historyPending) refreshHistoryForPanel();
   }
 }
 async function loadHistory() {
+  historyPending = false;
   text("history-status", "Loading history…");
   try {
     const {privacy, scans} = await call("history");
@@ -116,6 +120,10 @@ async function loadHistory() {
     throw error;
   }
 }
+function refreshHistoryForPanel() {
+  historyPending = ["privacy", "history"].includes(panel) && session.connection === "connected";
+  if (historyPending && !busy) run(loadHistory);
+}
 function selectPanel(name, focusHeading) {
   panel = name;
   for (const item of document.querySelectorAll("[data-panel]")) {
@@ -126,7 +134,7 @@ function selectPanel(name, focusHeading) {
   }
   byId("workspace").scrollTop = 0;
   if (focusHeading) byId(`${panel}-title`).focus();
-  if (["privacy", "history"].includes(panel) && session.connection === "connected") run(loadHistory);
+  refreshHistoryForPanel();
 }
 for (const button of document.querySelectorAll("[data-panel], [data-open]")) {
   button.addEventListener("click", () => selectPanel(button.dataset.panel || button.dataset.open, Boolean(button.dataset.open)));
@@ -210,6 +218,7 @@ byId("copy-hash").addEventListener("click", async () => {
 });
 function reviewLookup(event) {
   event.preventDefault();
+  if (prepared || dialog.open) return;
   const kind = event.currentTarget.dataset.lookup;
   const input = byId(kind === "sha256" ? "hash-observable" : "url-observable");
   const value = observable(kind, input.value);

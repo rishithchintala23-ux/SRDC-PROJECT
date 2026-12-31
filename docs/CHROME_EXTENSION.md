@@ -28,7 +28,7 @@ Each lookup needs explicit online opt-in and a separate confirmation dialog quot
 
 The download listener is registered when the service worker loads. Counters persist through worker suspension in `chrome.storage.session`, not across browser sessions, and Chrome history is never queried to fill missed events. Online state and consent tickets exist only in worker memory. Worker or host disconnects clear consent, and the interface does not retry lookups or reconnect automatically. [Chrome service worker lifecycle](https://developer.chrome.com/docs/extensions/develop/concepts/service-workers/lifecycle)
 
-The provider requires the reported URL field to exactly match the requested URL. Canonicalization differences may cause unavailable evidence. Original analysis freshness remains unverified. Clean reports are historical evidence and do not guarantee safety. SRDC has no validated production AI model and sends no security actions. [Risk policy](RISK_ASSESSMENT.md)
+The provider requires the reported URL field to exactly match the requested URL. Canonicalization differences may cause unavailable evidence. Reports with a supplied analysis timestamp older than 30 days are unavailable. Missing dates leave age unknown. Clean reports are historical evidence and do not guarantee safety. SRDC has no validated production AI model and sends no security actions. [Risk policy](RISK_ASSESSMENT.md)
 
 ## Directory layout
 

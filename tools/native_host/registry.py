@@ -47,6 +47,9 @@ def read_windows_registry():
 
 def review_registry(snapshot, desired, owned=None):
     """Only a recognized receipt can support replacing an existing registration."""
+    if (set(snapshot) == {"HKCU:32", TARGET}
+            and snapshot["HKCU:32"] == snapshot[TARGET]):
+        raise ValueError("registry_user_views_may_alias")
     if any(slot != TARGET for slot in snapshot):
         raise ValueError("registry_view_conflict")
     before = snapshot.get(TARGET)

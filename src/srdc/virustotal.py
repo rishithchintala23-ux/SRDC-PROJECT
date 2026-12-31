@@ -12,6 +12,7 @@ from .threat_intelligence import IntelligenceResult, validate_sha256, validate_u
 
 HOST = "www.virustotal.com"
 MAX_RESPONSE_BYTES = 1024 * 1024
+MAX_REPORT_AGE_SECONDS = 30 * 86400
 VOTE_FIELDS = ("malicious", "suspicious", "harmless", "undetected")
 
 
@@ -68,7 +69,7 @@ def read_report(response, deadline, clock):
                       parse_constant=reject_constant)
 
 
-def parse_report(payload, kind, identifier, requested_url=None):
+def parse_report(payload, kind, identifier, requested_url, now):
     try:
         data = payload["data"]
         if data["type"] != kind:
@@ -80,11 +81,18 @@ def parse_report(payload, kind, identifier, requested_url=None):
         if kind == "url" and (requested_url is None or attributes["url"] != requested_url):
             raise ValueError()
         stats = attributes["last_analysis_stats"]
+        analysis_date = attributes.get("last_analysis_date")
+        if "last_analysis_date" in attributes and (
+            type(analysis_date) is not int or not 0 < analysis_date <= now + 300
+        ):
+            raise ValueError()
         votes = {name: stats[name] for name in VOTE_FIELDS}
         if any(type(count) is not int or not 0 <= count <= 10000 for count in votes.values()):
             raise ValueError()
     except (KeyError, TypeError, ValueError) as exc:
         raise ProviderError("invalid_provider_response") from exc
+    if analysis_date is not None and now - analysis_date > MAX_REPORT_AGE_SECONDS:
+        return unavailable("stale_report")
     if votes["malicious"]:
         status = "malicious_report"
     elif votes["harmless"] and not votes["suspicious"]:
@@ -149,8 +157,8 @@ class VirusTotalProvider:
                     return unavailable("provider_access_denied")
                 if status != 200:
                     return unavailable("provider_error")
-                return parse_report(read_report(response, deadline, self.monotonic),
-                                    kind, identifier, requested_url)
+                payload = read_report(response, deadline, self.monotonic)
+                return parse_report(payload, kind, identifier, requested_url, self.clock())
         except TimeoutError:
             return unavailable("timeout")
         except ProviderError as exc:

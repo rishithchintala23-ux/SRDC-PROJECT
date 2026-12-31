@@ -53,7 +53,16 @@ export function companionSession(client, {announce = () => {}, now = Date.now,
       tickets.clear();
       update({online: false});
       if (params.enabled && !current.configured) throw new Error("provider_not_configured");
-      const prefs = await call("privacy.intelligence.set", {online_enabled: params.enabled, cache_enabled: false});
+      let prefs;
+      try {
+        prefs = await call("privacy.intelligence.set", {online_enabled: params.enabled, cache_enabled: false});
+      } catch (error) {
+        if (!params.enabled && generation === epoch) {
+          client.close("disconnected");
+          throw new Error("withdrawal_unconfirmed");
+        }
+        throw error;
+      }
       if (generation !== epoch) throw new Error("disconnected");
       if (prefs.online_enabled !== params.enabled || prefs.cache_enabled) {
         client.close("invalid_response");

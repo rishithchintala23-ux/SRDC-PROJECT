@@ -35,7 +35,7 @@ function evidence() {
       simulated_ai_used: false, proves_safety: false, advisory_only: true},
   };
 }
-function harness() {
+function harness({withdrawFails = false} = {}) {
   let now = 1;
   let sequence = 0;
   const calls = [];
@@ -44,6 +44,9 @@ function harness() {
     close(reason) { session.reset(reason); },
     async request(op, params) {
       calls.push([op, params]);
+      if (withdrawFails && op === "privacy.intelligence.set" && params.online_enabled === false) {
+        return {ok: false, error: {code: "internal_error"}};
+      }
       return {ok: true, result: {
         health: {status: "ready"}, "model.availability": model, "privacy.intelligence.get": prefs(false),
         "privacy.intelligence.set": prefs(params?.online_enabled), "intelligence.lookup": evidence(),
@@ -62,6 +65,8 @@ test("manifest uses only required permissions and no mock entry point", async ()
     assert.equal(manifest[key], undefined);
   }
   assert.equal(manifest.background.service_worker, "worker.mjs");
+  assert.equal(manifest.content_security_policy.extension_pages,
+    "script-src 'self'; object-src 'none'; connect-src 'none'; base-uri 'none'");
   const transport = await readFile(new URL("../../extension/ui-transport.mjs", import.meta.url), "utf8");
   assert.match(transport, /development = false/);
   assert.doesNotMatch(transport, /mock-ui/);
@@ -159,6 +164,75 @@ test("cancelled consent cannot be redeemed", async () => {
   await submit("cancelLookup", {ticket});
   assert.equal((await submit("confirmLookup", {ticket})).error, "consent_required");
   assert(!calls.some(([op]) => op === "intelligence.lookup"));
+});
+test("failed consent withdrawal disconnects the native session", async () => {
+  const {submit} = harness({withdrawFails: true});
+  await submit("connect");
+  await submit("setOnline", {enabled: true});
+  assert.equal((await submit("setOnline", {enabled: false})).error, "withdrawal_unconfirmed");
+  const state = (await submit("snapshot")).value;
+  assert.equal(state.connection, "disconnected");
+  assert.equal(state.online, false);
+});
+test("native connection failure stays offline without a fallback", async () => {
+  const client = new NativeClient(() => { throw new Error("host_missing"); }, reason => session.reset(reason));
+  const session = companionSession(client);
+  const call = (op, params = {}) => session.submit({op, params}, "fixture");
+  assert.equal((await call("connect")).error, "host_missing");
+  const snapshot = (await call("snapshot")).value;
+  assert.equal(snapshot.connection, "disconnected");
+  assert.equal(snapshot.online, false);
+  assert.equal(snapshot.model, null);
+});
+
+test("recreating the worker drops online state but keeps only observed session activity", async t => {
+  const cache = {};
+  const id = "fixture";
+  const active = await (async () => {
+    async function generation(n) {
+      let route, observed, port;
+      const root = `chrome-extension://${id}/`;
+      globalThis.chrome = {
+        runtime: {
+          id, getURL: path => root + path, sendMessage: async () => {},
+          onMessage: {addListener: listener => { route = listener; }},
+          connectNative(name) {
+            assert.equal(name, "com.srdc.companion");
+            port = nativePort();
+            port.postMessage = request => {
+              const replies = {
+                health: {status: "ready"}, "model.availability": model,
+                "privacy.intelligence.get": prefs(false), "privacy.intelligence.set": prefs(true),
+              };
+              queueMicrotask(() => port.reply({version: 1, id: request.id, ok: true, result: replies[request.op]}));
+            };
+            return port;
+          },
+        },
+        downloads: {onCreated: {addListener: listener => { observed = listener; }}},
+        storage: {session: {get: async () => ({...cache}), set: async next => Object.assign(cache, next)}},
+      };
+      await import(`../../extension/worker.mjs?fixture=${n}`);
+      return {
+        call: (op, params = {}) => new Promise(resolve =>
+          route({op, params}, {id, url: root + "popup.html", documentId: "fixture_doc"}, resolve)),
+        observe: observed, disconnect: () => port.disconnect(),
+      };
+    }
+    const first = await generation(1);
+    await first.call("connect");
+    await first.call("setOnline", {enabled: true});
+    assert.equal((await first.call("snapshot")).value.online, true);
+    await first.observe({filename: "harmless.txt", url});
+    first.disconnect();
+    return generation(2);
+  })();
+  t.after(() => { delete globalThis.chrome; });
+  assert.equal((await active.call("snapshot")).value.online, false);
+  assert.equal((await active.call("snapshot")).value.connection, "disconnected");
+  await active.observe({filename: "second.txt", url});
+  assert.equal(cache.downloadActivity.count, 2);
+  assert.deepEqual(Object.keys(cache.downloadActivity).sort(), ["count", "lastSeen"]);
 });
 test("native result validation rejects simulations, security actions, and unsafe claims", () => {
   for (const update of [

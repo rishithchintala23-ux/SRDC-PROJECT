@@ -82,6 +82,19 @@ class ProviderTests(unittest.TestCase):
         result = self.provider.lookup_url(URL)
         self.assertEqual((result.status, result.reason), ("unavailable", "invalid_provider_response"))
 
+    def test_provider_timestamp_rejects_stale_and_invalid_values(self):
+        self.now = 4_000_000
+        for timestamp, reason in (
+            (1, "stale_report"), (self.now + 301, "invalid_provider_response"),
+            (True, "invalid_provider_response"), (int(self.now), None),
+        ):
+            body = json.loads(report(malicious=8))
+            body["data"]["attributes"]["last_analysis_date"] = timestamp
+            self.connection.getresponse.return_value = MockResponse(200, json.dumps(body).encode())
+            result = self.provider.lookup_sha256(DIGEST)
+            self.assertEqual(result.reason, reason)
+            self.assertEqual(result.malicious, 0 if reason else 8)
+
     def test_quota_timeout_and_missing_credentials(self):
         self.credential.return_value = None
         self.assertEqual(self.provider.lookup_sha256(DIGEST).reason, "credential_unavailable")

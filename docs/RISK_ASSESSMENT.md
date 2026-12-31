@@ -9,7 +9,7 @@ Policy `srdc.reputation.v1` is an advisory rule set for existing third-party rep
 | Zero malicious votes and at least one suspicious vote | `unknown` | `elevated` |
 | At least one harmless vote and no malicious or suspicious votes | `clean_report` | `informational` |
 | Report absent, all engines undetected, or no decisive votes | `unknown` | `indeterminate` |
-| Consent withheld, provider unavailable, rate limited, timeout, or invalid response | `unavailable` | `indeterminate` |
+| Consent withheld, provider unavailable, rate limited, timeout, stale report, or invalid response | `unavailable` | `indeterminate` |
 | Simulated evidence | Excluded from severity | `indeterminate` |
 
 Every assessment includes its policy version, severity, machine-readable reasons, and the external report state alongside the evidence's source and counts. `clean_report` describes the report's votes. It is not a safe-to-open indication and never releases a withheld download. Cache age is measured from retrieval. Original analysis freshness is unverified. `high` is a review priority, not an automatic security alert.

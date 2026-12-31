@@ -160,6 +160,12 @@ class RegistrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "registry_owner_unverified"):
             registry.simulate_registration(fixture, self.new, lambda: True)
 
+    def test_identical_hkcu_views_do_not_prove_two_keys_or_ownership(self):
+        fixture = registry.SimulatedRegistry({"HKCU:32": self.old, "HKCU:64": self.old})
+        with self.assertRaisesRegex(ValueError, "registry_user_views_may_alias"):
+            registry.simulate_registration(fixture, self.new, lambda: True)
+        self.assertEqual(fixture.entries, {"HKCU:32": self.old, "HKCU:64": self.old})
+
     def test_simulated_registration_rollback_upgrade_and_uninstall(self):
         fixture = registry.SimulatedRegistry()
         initial = registry.simulate_registration(fixture, self.old, lambda: True)
