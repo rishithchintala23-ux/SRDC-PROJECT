@@ -37,6 +37,8 @@ Reputation operations use this same version 1 envelope. With online intelligence
 
 Registration is an installer task requiring separate approval. The installer should provide a signed executable with fixed absolute paths to the approved Python runtime, pinned application code and protected local configuration. The executable should run the host with a fixed working directory and preserve stdin, stdout and stderr. Forward Chrome's origin argument and optional `--parent-window=<number>` exactly. Never generate shell command text from those arguments. Do not use a generic interpreter executable as the manifest's host path.
 
+See the [installer design](NATIVE_HOST_INSTALLER.md) for preflight verification, registration ownership checks, rollback, and uninstall. No installer was run in Phase 5.
+
 Use a manifest named for the host and substitute the exact published extension ID at packaging time. This example uses a placeholder fixture ID.
 
 ```json

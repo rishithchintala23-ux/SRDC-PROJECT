@@ -44,3 +44,20 @@ export function downloadLabel(activity) {
   return Number.isSafeInteger(activity?.count) && activity.count > 0
     ? `${Math.min(activity.count, 999999).toLocaleString()} · observed only` : "No events yet";
 }
+
+export function activitySummary(activity) {
+  if (!Number.isSafeInteger(activity?.count) || activity.count < 1) {
+    return {total: "No events yet", last: "No events yet", detail: "No downloads observed in this browser session."};
+  }
+  const count = Math.min(activity.count, 999999);
+  const total = count === 999999 ? "999,999+" : count.toLocaleString();
+  const time = typeof activity.lastSeen === "string" && /^\d{4}-\d\d-\d\dT/.test(activity.lastSeen)
+    ? Date.parse(activity.lastSeen) : NaN;
+  const last = Number.isFinite(time) ? new Date(time).toLocaleString() : "Time unavailable";
+  return {total, last, detail: `${total} observed this session. Last event: ${last}.`};
+}
+
+export function severityLabel(severity) {
+  return {high: "High", elevated: "Elevated", informational: "Informational",
+    indeterminate: "Indeterminate"}[severity] || "Indeterminate";
+}

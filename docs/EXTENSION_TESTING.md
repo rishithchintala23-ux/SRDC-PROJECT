@@ -10,7 +10,15 @@ $env:HF_HUB_DISABLE_TELEMETRY = '1'
 & ../.venv/Scripts/python.exe -B -m unittest discover -s tests -v
 ```
 
-The JavaScript suite covers manifest boundaries, exact sender and request validation, response correlation, malformed responses, timeouts, disconnects, one-use consent, expiry, reset on reconnect, simulation safeguards, download-event minimization, local SHA-256 and presentation states. Python tests use local fixtures and mocked provider HTTP. The URL-identity regression test ensures a malicious report for a different URL cannot be attributed to the requested URL.
+The JavaScript suite covers manifest boundaries, icon dimensions, popup width rules, dashboard sections, clipboard handling, real-event summaries, exact sender and request validation, response correlation, malformed responses, timeouts, disconnects, one-use consent, expiry, reset on reconnect, simulation safeguards, download-event minimization, local SHA-256 and presentation states. Python tests use local fixtures and mocked provider HTTP. The URL-identity regression test ensures a malicious report for a different URL cannot be attributed to the requested URL.
+
+## Chrome layout regression
+
+```powershell
+node tests/extension/layout-check.mjs 'C:/Program Files/Google/Chrome/Application/chrome.exe'
+```
+
+The script uses a fresh temporary profile and measures production HTML and CSS in local frames, without loading the extension or running its scripts. Phase 5 measured a 412 CSS-pixel popup with one navigation row and a 432-pixel default layout height in a 250-pixel fixture frame. At 1,160 pixels the dashboard used a sidebar with an 884-pixel main area. At 390 pixels it stacked with a 366-pixel main area. The toolbar-hosted popup, clipboard with Chrome permissions, and registered-host behavior still require the interactive checks below.
 
 ## Explicit UI-only preview
 

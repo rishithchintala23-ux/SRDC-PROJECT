@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {webcrypto} from "node:crypto";
 import test from "node:test";
-import {hashFile, MAX_FILE_BYTES} from "../../extension/hash.mjs";
+import {copyDigest, hashFile, MAX_FILE_BYTES} from "../../extension/hash.mjs";
 import {observeDownloads} from "../../extension/monitor.mjs";
 import {NativeClient} from "../../extension/native.mjs";
 import {authorizedSender, nativeReply, observable, validInternal} from "../../extension/protocol.mjs";
 import {companionSession} from "../../extension/session.mjs";
-import {downloadLabel, stateLabels, STATUS_LABELS} from "../../extension/ui-state.mjs";
+import {activitySummary, downloadLabel, severityLabel, stateLabels, STATUS_LABELS} from "../../extension/ui-state.mjs";
 
 const digest = "a".repeat(64);
 const url = "https://fixture.example.org/item";
@@ -193,4 +193,71 @@ test("UI labels distinguish download activity, AI state and four outcomes", () =
   assert.equal(downloadLabel(undefined), "No events yet");
   assert.equal(stateLabels({connection: "connected", model, online: false}).model, "Unavailable · unvalidated");
   assert.deepEqual(Object.values(STATUS_LABELS), ["Reputation unavailable", "Unknown reputation", "Clean report", "Malicious report"]);
+});
+
+test("toolbar and extension icons are original package PNG assets at all required sizes", async () => {
+  const root = new URL("../../extension/", import.meta.url);
+  const manifest = JSON.parse(await readFile(new URL("manifest.json", root), "utf8"));
+  for (const size of [16, 32, 48, 128]) {
+    const path = manifest.icons[size];
+    assert.equal(path, `icons/shield-${size}.png`);
+    const png = await readFile(new URL(path, root));
+    assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.equal(png.readUInt32BE(16), size);
+    assert.equal(png.readUInt32BE(20), size);
+    if (size <= 32) assert.equal(manifest.action.default_icon[size], path);
+  }
+});
+
+test("popup sizing is intrinsic and dashboard exposes all eight navigation sections", async () => {
+  const root = new URL("../../extension/", import.meta.url);
+  const css = await readFile(new URL("popup.css", root), "utf8");
+  assert.match(css, /:root\[data-view="popup"\]\s*\{\s*inline-size:\s*412px;/);
+  assert.doesNotMatch(css, /100vw/);
+  assert.match(css, /repeat\(5, minmax\(0, 1fr\)\)/);
+  const html = await readFile(new URL("popup.html", root), "utf8");
+  for (const panel of ["overview", "checks", "urls", "downloads", "history", "ai", "privacy", "diagnostics"]) {
+    assert(html.includes(`aria-controls="${panel}"`));
+    assert(html.includes(`<section id="${panel}"`));
+  }
+});
+
+test("only a calculated digest is eligible for clipboard copy", async () => {
+  const values = [];
+  const clipboard = {writeText: async value => { values.push(value); }};
+  await copyDigest(digest, clipboard);
+  for (const invalid of ["", digest + "\n", url, "C:/secret.txt"]) {
+    await assert.rejects(copyDigest(invalid, clipboard), /No local digest/);
+  }
+  await assert.rejects(copyDigest(digest, {}), /Clipboard unavailable/);
+  await assert.rejects(copyDigest(digest, {writeText: async () => { throw new Error("denied"); }}), /denied/);
+  assert.deepEqual(values, [digest]);
+});
+
+test("download summaries reflect stored observations and handle absent times", () => {
+  assert.equal(activitySummary({count: 0, lastSeen: new Date().toISOString()}).last, "No events yet");
+  assert.equal(activitySummary({count: 2, lastSeen: "bad time"}).last, "Time unavailable");
+  const activity = activitySummary({count: 2, lastSeen: "2026-01-01T09:30:00.000Z",
+    filename: "private.txt", url});
+  assert.equal(activity.total, "2");
+  assert.match(activity.detail, /2 observed this session/);
+  assert(!activity.detail.includes("private.txt"));
+  assert(!activity.detail.includes(url));
+  assert.equal(activitySummary({count: 999999}).total, "999,999+");
+});
+
+test("diagnostics preserve bounded disconnect reasons without preserving consent", async () => {
+  const {session, submit} = harness();
+  await submit("connect");
+  await submit("setOnline", {enabled: true});
+  session.reset("timeout");
+  let state = (await submit("snapshot")).value;
+  assert.equal(state.issue, "timeout");
+  assert.equal(state.online, false);
+  await submit("connect");
+  state = (await submit("snapshot")).value;
+  assert.equal(state.issue, null);
+  assert.equal(state.online, false);
+  assert.equal(severityLabel("high"), "High");
+  assert.equal(severityLabel("safe"), "Indeterminate");
 });

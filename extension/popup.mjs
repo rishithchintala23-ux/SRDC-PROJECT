@@ -1,7 +1,7 @@
-import {hashFile} from "./hash.mjs";
+import {copyDigest, hashFile} from "./hash.mjs";
 import {observable} from "./protocol.mjs";
 import {development, onState, send} from "./ui-transport.mjs";
-import {downloadLabel, ERRORS, REASONS, stateLabels, STATUS_LABELS} from "./ui-state.mjs";
+import {activitySummary, downloadLabel, ERRORS, REASONS, severityLabel, stateLabels, STATUS_LABELS} from "./ui-state.mjs";
 
 const byId = id => document.getElementById(id);
 const text = (id, value) => { byId(id).textContent = value; };
@@ -17,8 +17,8 @@ const historyConfirm = byId("history-confirm");
 let historyChange = null;
 
 if (new URLSearchParams(location.search).get("dashboard") === "1") {
-  document.body.classList.add("wide");
-  document.querySelector(".dashboard").hidden = true;
+  document.documentElement.dataset.view = "dashboard";
+  document.title = "SRDC Shield Dashboard";
 }
 if (development) document.body.classList.add("development");
 
@@ -30,17 +30,36 @@ function applyState(state) {
   const labels = stateLabels(state);
   session = state;
   for (const [key, value] of Object.entries(labels)) text(key, value);
+  byId("connection").dataset.state = state.connection;
+  text("header-status", `Companion · ${labels.connection}`);
+  text("ai-model-status", labels.model);
+  const diagnostic = state.connection === "connected" ? "The registered host answered the protocol version 1 handshake."
+    : state.connection === "connecting" ? "Checking the local host…"
+      : Object.hasOwn(ERRORS, state.issue) ? ERRORS[state.issue] : "The companion is disconnected.";
+  text("diagnostic-status", diagnostic);
+  text("overview-diagnostics", diagnostic);
   if (development) text("advisory", "Development preview · no security results");
   const connected = state.connection === "connected";
-  byId("connect").disabled = state.connection === "connecting" || connected;
+  for (const id of ["connect", "diagnostic-connect"]) {
+    byId(id).disabled = busy || state.connection === "connecting" || connected;
+    text(id, connected ? "Connected" : state.connection === "connecting" ? "Connecting…" : "Connect");
+  }
   byId("online").checked = !!state.online;
   byId("online").disabled = busy || !connected || !state.configured;
-  byId("review").disabled = busy || !state.online;
+  for (const control of document.querySelectorAll("[data-review]")) control.disabled = busy || !state.online;
+  for (const hint of document.querySelectorAll("[data-lookup-hint]")) {
+    hint.textContent = state.online ? "Review the exact value before sending."
+      : connected ? "Enable online intelligence in Privacy." : "Connect the companion to check reputation.";
+  }
   byId("refresh").disabled = busy || !connected;
   for (const id of ["save", "clear", "days", "record"]) byId(id).disabled = busy || !historyReady || !connected;
   if (!state.online && dialog.open) {
     prepared = null;
     dialog.close("cancel");
+  }
+  if (!state.online) {
+    show("risk", false);
+    text("risk-observable", "");
   }
   if (!connected) {
     historyReady = false;
@@ -48,7 +67,6 @@ function applyState(state) {
     if (historyConfirm.open) historyConfirm.close("cancel");
     document.getElementById("history-list").replaceChildren();
     text("history-status", "Connect to load history.");
-    show("risk", false);
   }
 }
 async function call(op, params = {}) {
@@ -97,21 +115,27 @@ async function loadHistory() {
     throw error;
   }
 }
-for (const button of document.querySelectorAll("[data-panel]")) {
-  button.addEventListener("click", () => {
-    panel = button.dataset.panel;
-    for (const item of document.querySelectorAll("[data-panel]")) {
-      show(item.dataset.panel, item === button);
-      if (item === button) item.setAttribute("aria-current", "page");
-      else item.removeAttribute("aria-current");
-    }
-    if (["privacy", "history"].includes(panel) && session.connection === "connected") run(loadHistory);
-  });
+function selectPanel(name, focusHeading) {
+  panel = name;
+  for (const item of document.querySelectorAll("[data-panel]")) {
+    const active = item.dataset.panel === panel;
+    show(item.dataset.panel, active);
+    if (active) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  }
+  byId("workspace").scrollTop = 0;
+  if (focusHeading) byId(`${panel}-title`).focus();
+  if (["privacy", "history"].includes(panel) && session.connection === "connected") run(loadHistory);
 }
-byId("connect").addEventListener("click", () => run(async () => {
+for (const button of document.querySelectorAll("[data-panel], [data-open]")) {
+  button.addEventListener("click", () => selectPanel(button.dataset.panel || button.dataset.open, Boolean(button.dataset.open)));
+}
+const connect = () => run(async () => {
   applyState(await call("connect"));
   if (["privacy", "history"].includes(panel)) await loadHistory();
-}));
+});
+byId("connect").addEventListener("click", connect);
+byId("diagnostic-connect").addEventListener("click", connect);
 byId("refresh").addEventListener("click", () => run(loadHistory));
 byId("online").addEventListener("change", event => {
   const enabled = event.target.checked;
@@ -151,24 +175,43 @@ byId("file").addEventListener("change", async event => {
   const revision = ++fileRevision;
   const [file] = event.target.files;
   if (!file) return;
+  const previous = byId("hash-value").value;
+  if (byId("hash-observable").value === previous) byId("hash-observable").value = "";
+  byId("hash-value").value = "";
+  show("hash-result", false);
   text("hash-status", "Calculating SHA-256 locally…");
   try {
     const digest = await hashFile(file);
     if (revision !== fileRevision) return;
-    byId("kind").value = "sha256";
-    byId("observable").value = digest;
-    show("risk", false);
-    text("hash-status", "SHA-256 ready. File contents stayed in Chrome.");
+    byId("hash-value").value = digest;
+    byId("hash-observable").value = digest;
+    show("hash-result", true);
+    if (byId("risk").parentElement.dataset.resultSlot === "sha256") show("risk", false);
+    text("hash-status", `SHA-256 ready · ${file.size.toLocaleString()} bytes read locally.`);
   } catch {
     if (revision === fileRevision) text("hash-status", "Could not hash this file. Choose a readable file up to 32 MiB.");
   } finally {
     if (revision === fileRevision) event.target.value = "";
   }
 });
-byId("lookup").addEventListener("submit", event => {
+byId("copy-hash").addEventListener("click", async () => {
+  const field = byId("hash-value");
+  const value = field.value;
+  try {
+    await copyDigest(value);
+    if (field.value === value) text("hash-status", "SHA-256 copied.");
+  } catch {
+    if (field.value !== value) return;
+    field.focus();
+    field.select();
+    text("hash-status", "Clipboard access unavailable. Copy the selected digest manually.");
+  }
+});
+function reviewLookup(event) {
   event.preventDefault();
-  const kind = byId("kind").value;
-  const value = observable(kind, byId("observable").value);
+  const kind = event.currentTarget.dataset.lookup;
+  const input = byId(kind === "sha256" ? "hash-observable" : "url-observable");
+  const value = observable(kind, input.value);
   if (!value) {
     notify(ERRORS.invalid_request);
     return;
@@ -187,7 +230,13 @@ byId("lookup").addEventListener("submit", event => {
     dialog.returnValue = "cancel";
     dialog.showModal();
   });
-});
+}
+for (const form of document.querySelectorAll("[data-lookup]")) {
+  form.addEventListener("submit", reviewLookup);
+  form.querySelector('input[type="text"]').addEventListener("input", () => {
+    if (byId("risk").parentElement.dataset.resultSlot === form.dataset.lookup) show("risk", false);
+  });
+}
 dialog.addEventListener("close", () => {
   const approval = prepared;
   prepared = null;
@@ -202,17 +251,32 @@ dialog.addEventListener("close", () => {
     if (!session.online) return;
     const {reputation, risk, cached} = result;
     text("risk-title", development ? "Simulated UI preview" : STATUS_LABELS[reputation.status]);
-    text("risk-state", `${risk.severity} · ${reputation.provider === "virustotal" ? "VirusTotal report" : "No external report"}${cached ? " · cached" : ""}`);
-    text("risk-votes", reputation.status === "unavailable"
-      ? (Object.hasOwn(ERRORS, reputation.reason) ? ERRORS[reputation.reason] : "No report evidence was returned.")
-      : `${reputation.malicious} malicious · ${reputation.suspicious} suspicious · ${reputation.harmless} harmless · ${reputation.undetected} undetected`);
+    text("risk-severity", severityLabel(risk.severity));
+    byId("risk-severity").dataset.state = risk.severity;
+    text("risk-state", `${reputation.provider === "virustotal" ? "VirusTotal report" : "No external report"}${cached ? " · cached" : ""}`);
+    text("risk-observable", approval.value);
+    const hasVotes = reputation.status !== "unavailable" && reputation.reason !== "report_not_found";
+    show("risk-votes", hasVotes);
+    show("risk-message", !hasVotes);
+    text("risk-message", Object.hasOwn(ERRORS, reputation.reason)
+      ? ERRORS[reputation.reason] : "No report evidence was returned.");
+    const votes = hasVotes ? ["malicious", "suspicious", "harmless", "undetected"].map(kind => {
+      const group = document.createElement("div");
+      const label = document.createElement("dt");
+      const value = document.createElement("dd");
+      label.textContent = kind;
+      value.textContent = String(reputation[kind]);
+      group.append(label, value);
+      return group;
+    }) : [];
+    byId("risk-votes").replaceChildren(...votes);
     const reasons = risk.reasons.map(code => {
       const item = document.createElement("li");
       item.textContent = Object.hasOwn(REASONS, code) ? REASONS[code] : "No additional explanation available.";
       return item;
     });
     byId("risk-reasons").replaceChildren(...reasons);
-    text("lookup-status", `Reviewed value: ${approval.value}`);
+    document.querySelector(`[data-result-slot="${approval.kind}"]`).append(byId("risk"));
     show("risk", true);
   });
 });
@@ -227,11 +291,20 @@ theme.addEventListener("change", () => {
   chrome.storage.local.set({theme: theme.value}).catch(() => {});
 });
 chrome.storage.local.get("theme").then(({theme: value}) => setTheme(value)).catch(() => {});
-chrome.storage.session.get("downloadActivity").then(({downloadActivity}) => {
-  text("download-count", downloadLabel(downloadActivity));
-}).catch(() => {});
+function renderActivity(activity) {
+  const summary = activitySummary(activity);
+  text("download-count", downloadLabel(activity));
+  text("activity-total", summary.total);
+  text("activity-last", summary.last);
+  text("overview-download-detail", summary.detail);
+}
+chrome.storage.session.get("downloadActivity").then(({downloadActivity}) => renderActivity(downloadActivity))
+  .catch(() => {
+    text("download-count", "Activity unavailable");
+    text("overview-download-detail", "Chrome session storage is unavailable.");
+  });
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === "session" && changes.downloadActivity) text("download-count", downloadLabel(changes.downloadActivity.newValue));
+  if (area === "session" && changes.downloadActivity) renderActivity(changes.downloadActivity.newValue);
   if (area === "local" && changes.theme) setTheme(changes.theme.newValue);
 });
 onState(state => {

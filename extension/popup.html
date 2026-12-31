@@ -1,84 +1,142 @@
 <!doctype html>
-<html lang="en" data-theme="system">
+<html lang="en" data-theme="system" data-view="popup">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>SRDC Shield</title>
+  <link rel="icon" href="icons/shield-32.png">
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
   <header class="brand">
-    <div class="mark" aria-hidden="true">S</div>
-    <div><h1>SRDC Shield</h1><p>Download &amp; reputation advisory</p></div>
-    <a class="dashboard" href="popup.html?dashboard=1" target="_blank" rel="noopener">Dashboard ↗</a>
+    <img class="mark" src="icons/shield-48.png" width="34" height="34" alt="">
+    <div><h1>SRDC Shield</h1><p>Advisory workspace</p></div>
+    <a class="dashboard" href="popup.html?dashboard=1" target="_blank" rel="noopener">Open dashboard <span aria-hidden="true">↗</span></a>
+    <span class="desktop-badge" id="header-status">Companion disconnected</span>
   </header>
-  <nav aria-label="Sections">
-    <button type="button" data-panel="overview" aria-current="page">Overview</button>
-    <button type="button" data-panel="checks">Manual checks</button>
-    <button type="button" data-panel="history">History</button>
-    <button type="button" data-panel="privacy">Privacy</button>
-  </nav>
-  <main>
-    <p id="notice" class="notice" role="status" hidden></p>
-    <section id="overview" aria-labelledby="overview-title">
-      <div class="section-head"><h2 id="overview-title">System status</h2><button id="connect" type="button">Connect companion</button></div>
-      <dl class="status-grid">
-        <div><dt>Local companion</dt><dd id="connection">Disconnected</dd></div>
-        <div><dt>AI model</dt><dd id="model">Availability unverified</dd></div>
-        <div><dt>Advisory mode</dt><dd id="advisory">Local monitoring only</dd></div>
-        <div><dt>Observed downloads</dt><dd id="download-count">No events yet</dd></div>
-      </dl>
-      <p class="hint">Download events are counted locally. Observing a download does not scan its file or URL.</p>
-    </section>
-    <section id="checks" aria-labelledby="checks-title" hidden>
-      <h2 id="checks-title">Manual checks</h2>
-      <div class="card">
-        <label for="file">Calculate a file SHA-256</label>
-        <p class="hint">Choose a file up to 32 MiB. Hashing stays in Chrome and does not scan the file.</p>
-        <input type="file" id="file">
-        <p id="hash-status" role="status" class="hint"></p>
-      </div>
-      <form id="lookup" class="card">
-        <label for="kind">Reputation lookup</label>
-        <select id="kind"><option value="sha256">SHA-256</option><option value="url">URL</option></select>
-        <label for="observable">Exact value</label>
-        <input id="observable" type="text" maxlength="2048" required autocomplete="off" spellcheck="false">
-        <button type="submit" id="review" disabled>Review transmission</button>
-        <p id="lookup-status" role="status" class="hint">Enable online intelligence in Privacy to look up an existing report.</p>
-      </form>
-      <article id="risk" class="card" aria-live="polite" hidden>
-        <h3 id="risk-title"></h3><p id="risk-state"></p><p id="risk-votes"></p><ul id="risk-reasons"></ul>
-        <p class="hint">Historical reputation is advisory. A clean report does not guarantee safety. Real AI inference is unavailable.</p>
+  <div class="shell">
+    <nav aria-label="Sections">
+      <button type="button" data-panel="overview" aria-controls="overview" aria-current="page"><span>Overview</span><span>System overview</span></button>
+      <button type="button" data-panel="checks" aria-controls="checks"><span>Files</span><span>File checks</span></button>
+      <button type="button" data-panel="urls" aria-controls="urls"><span>URLs</span><span>URL reputation</span></button>
+      <button type="button" class="desktop-only" data-panel="downloads" aria-controls="downloads"><span></span><span>Download activity</span></button>
+      <button type="button" data-panel="history" aria-controls="history"><span>History</span><span>Analysis history</span></button>
+      <button type="button" class="desktop-only" data-panel="ai" aria-controls="ai"><span></span><span>AI model availability</span></button>
+      <button type="button" data-panel="privacy" aria-controls="privacy"><span>Privacy</span><span>Privacy settings</span></button>
+      <button type="button" class="desktop-only" data-panel="diagnostics" aria-controls="diagnostics"><span></span><span>Companion diagnostics</span></button>
+    </nav>
+    <main id="workspace">
+      <p id="notice" class="notice" role="status" hidden></p>
+      <section id="overview" aria-labelledby="overview-title">
+        <div class="section-head"><h2 id="overview-title" tabindex="-1">System overview</h2><button id="connect" class="primary" type="button">Connect</button></div>
+        <dl class="status-grid">
+          <div><dt>Local companion</dt><dd><span class="status-pill" id="connection" data-state="disconnected">Disconnected</span></dd></div>
+          <div><dt>AI model</dt><dd id="model">Availability unverified</dd></div>
+          <div><dt>Advisory mode</dt><dd id="advisory">Local monitoring only</dd></div>
+          <div><dt>Observed downloads</dt><dd id="download-count">No events yet</dd></div>
+        </dl>
+        <p class="hint overview-hint">Monitoring counts events only. It does not scan or change downloads.</p>
+        <div class="quick-grid">
+          <article class="card"><h3>Download activity</h3><p class="hint" id="overview-download-detail">Waiting for session activity.</p><button type="button" data-open="downloads">View activity</button></article>
+          <article class="card"><h3>Companion diagnostics</h3><p class="hint" id="overview-diagnostics">Connect to check the registered host.</p><button type="button" data-open="diagnostics">Troubleshoot</button></article>
+        </div>
+      </section>
+      <section id="checks" aria-labelledby="checks-title" hidden>
+        <div class="section-head"><h2 id="checks-title" tabindex="-1">File checks</h2></div>
+        <div class="tool-grid">
+          <div class="card">
+            <h3>Local SHA-256</h3>
+            <p class="hint" id="file-help">Up to 32 MiB. The file stays in Chrome. This calculates a digest only.</p>
+            <label class="visually-hidden" for="file">Choose a file to hash</label>
+            <input type="file" id="file" aria-describedby="file-help">
+            <p id="hash-status" role="status" class="hint">No file selected.</p>
+            <div id="hash-result" hidden>
+              <label for="hash-value">Calculated digest</label>
+              <input id="hash-value" type="text" readonly spellcheck="false" autocomplete="off">
+              <button id="copy-hash" type="button">Copy SHA-256</button>
+            </div>
+          </div>
+          <form data-lookup="sha256" class="card">
+            <h3>Hash reputation</h3>
+            <label for="hash-observable">Exact SHA-256</label>
+            <input id="hash-observable" type="text" maxlength="64" required autocomplete="off" spellcheck="false">
+            <button type="submit" class="primary" data-review disabled>Review lookup</button>
+            <p class="hint" data-lookup-hint>Enable online intelligence in Privacy.</p>
+            <div data-result-slot="sha256" class="result-slot"></div>
+          </form>
+        </div>
+      </section>
+      <section id="urls" aria-labelledby="urls-title" hidden>
+        <div class="section-head"><h2 id="urls-title" tabindex="-1">URL reputation</h2></div>
+        <form data-lookup="url" class="card">
+          <label for="url-observable">Exact HTTP(S) URL</label>
+          <input id="url-observable" type="text" maxlength="2048" required autocomplete="off" spellcheck="false" aria-describedby="url-help">
+          <p class="hint" id="url-help">Queries and fragments are excluded. VirusTotal can decode the submitted URL identifier.</p>
+          <button type="submit" class="primary" data-review disabled>Review lookup</button>
+          <p class="hint" data-lookup-hint>Enable online intelligence in Privacy.</p>
+          <div data-result-slot="url" class="result-slot"></div>
+        </form>
+      </section>
+      <section id="downloads" aria-labelledby="downloads-title" hidden>
+        <div class="section-head"><h2 id="downloads-title" tabindex="-1">Download activity</h2></div>
+        <dl class="status-grid">
+          <div><dt>Events observed this session</dt><dd id="activity-total">No events yet</dd></div>
+          <div><dt>Last observed event</dt><dd id="activity-last">No events yet</dd></div>
+        </dl>
+        <p class="hint">An event is a download that Chrome reported. It is not a scan. No filenames, URLs, paths or hashes are retained here.</p>
+      </section>
+      <section id="history" aria-labelledby="history-title" hidden>
+        <div class="section-head"><h2 id="history-title" tabindex="-1">Analysis history</h2><button id="refresh" type="button">Refresh</button></div>
+        <p id="history-status" role="status" class="hint">Connect to load history.</p>
+        <ul id="history-list" class="history-list"></ul>
+      </section>
+      <section id="ai" aria-labelledby="ai-title" hidden>
+        <div class="section-head"><h2 id="ai-title" tabindex="-1">AI model availability</h2></div>
+        <article class="card"><h3>Real inference</h3><p id="ai-model-status">Availability unverified.</p>
+          <p class="hint">The four checkpoints have not been validated. Simulated analysis cannot produce a security verdict or file action.</p></article>
+      </section>
+      <section id="privacy" aria-labelledby="privacy-title" hidden>
+        <div class="section-head"><h2 id="privacy-title" tabindex="-1">Privacy settings</h2></div>
+        <div class="tool-grid">
+          <div class="card"><label for="theme">Appearance</label>
+            <select id="theme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select></div>
+          <div class="card">
+            <label class="check"><input id="online" type="checkbox" disabled> Enable online intelligence</label>
+            <p class="hint">Each lookup requires confirmation. Disconnecting resets this setting.</p>
+          </div>
+        </div>
+        <form id="privacy-form" class="card">
+          <label class="check"><input id="record" type="checkbox" disabled> Record companion analysis metadata</label>
+          <label for="days">Retention in days</label><input id="days" type="number" min="1" max="90" value="7" required disabled>
+          <div class="button-row"><button id="save" type="submit" disabled>Save settings</button><button id="clear" type="button" disabled>Delete history</button></div>
+          <p class="hint">Turning history off clears saved records. Download activity and reputation results are separate.</p>
+        </form>
+      </section>
+      <section id="diagnostics" aria-labelledby="diagnostics-title" hidden>
+        <div class="section-head"><h2 id="diagnostics-title" tabindex="-1">Companion diagnostics</h2><button id="diagnostic-connect" class="primary" type="button">Connect</button></div>
+        <article class="card"><h3>Connection status</h3><p id="diagnostic-status" role="status">The companion is disconnected.</p>
+          <ol class="steps">
+            <li>Confirm the approved <code>com.srdc.companion</code> host is registered for this Chrome profile.</li>
+            <li>Check that the installed manifest and host configuration allow this extension ID.</li>
+            <li>Use Connect again after correcting the host setup. Online consent starts off on a new connection.</li>
+          </ol>
+        </article>
+      </section>
+      <article id="risk" class="card risk" aria-live="polite" hidden>
+        <div class="section-head"><h3 id="risk-title"></h3><span class="status-pill" id="risk-severity"></span></div>
+        <p id="risk-state" class="hint"></p>
+        <p id="risk-observable" class="observable"></p>
+        <dl id="risk-votes" class="vote-grid" hidden></dl>
+        <p id="risk-message" hidden></p><ul id="risk-reasons"></ul>
+        <p class="hint">A clean report does not guarantee safety. SRDC takes no automatic security action.</p>
       </article>
-    </section>
-    <section id="history" aria-labelledby="history-title" hidden>
-      <div class="section-head"><h2 id="history-title">Companion history</h2><button id="refresh" type="button">Refresh</button></div>
-      <p id="history-status" role="status" class="hint">Connect to load history.</p>
-      <ul id="history-list" class="history-list"></ul>
-    </section>
-    <section id="privacy" aria-labelledby="privacy-title" hidden>
-      <h2 id="privacy-title">Privacy settings</h2>
-      <div class="card">
-        <label for="theme">Appearance</label>
-        <select id="theme"><option value="system">System</option><option value="dark">Dark</option><option value="light">Light</option></select>
-      </div>
-      <div class="card">
-        <label class="check"><input id="online" type="checkbox" disabled> Enable online intelligence for this connection</label>
-        <p class="hint">Every lookup requires a separate confirmation. Disconnection resets this setting.</p>
-      </div>
-      <form id="privacy-form" class="card">
-        <label class="check"><input id="record" type="checkbox" disabled> Record companion analysis metadata</label>
-        <label for="days">Retention in days</label><input id="days" type="number" min="1" max="90" value="7" required disabled>
-        <div class="button-row"><button id="save" type="submit" disabled>Save history settings</button><button id="clear" type="button" disabled>Delete history</button></div>
-        <p class="hint">Disabling history clears stored history. Download counts and manual reputation results do not appear here.</p>
-      </form>
-    </section>
-  </main>
+    </main>
+  </div>
   <dialog id="consent" aria-labelledby="consent-title">
     <h2 id="consent-title">Send to VirusTotal?</h2>
     <p id="consent-detail"></p><pre id="consent-value"></pre>
     <p class="hint">Confirm only if you are authorized to share this exact value.</p>
-    <form method="dialog" class="button-row"><button value="cancel" autofocus>Cancel</button><button value="send">Send lookup</button></form>
+    <form method="dialog" class="button-row"><button value="cancel" autofocus>Cancel</button><button value="send" class="primary">Send lookup</button></form>
   </dialog>
   <dialog id="history-confirm" aria-labelledby="history-confirm-title">
     <h2 id="history-confirm-title">Delete retained history?</h2>

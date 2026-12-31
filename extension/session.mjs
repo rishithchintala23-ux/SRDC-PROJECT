@@ -2,7 +2,7 @@ import {observable, validInternal} from "./protocol.mjs";
 
 export function companionSession(client, {announce = () => {}, now = Date.now,
   uuid = () => crypto.randomUUID()} = {}) {
-  let current = {connection: "disconnected", online: false, configured: false, model: null};
+  let current = {connection: "disconnected", online: false, configured: false, model: null, issue: null};
   let epoch = 0;
   let queue = Promise.resolve();
   let queued = 0;
@@ -16,7 +16,8 @@ export function companionSession(client, {announce = () => {}, now = Date.now,
     epoch++;
     tickets.clear();
     update({connection: reason === "connecting" ? "connecting" : "disconnected",
-      online: false, configured: false, model: null});
+      online: false, configured: false, model: null,
+      issue: ["timeout", "invalid_response", "disconnected"].includes(reason) ? reason : null});
   };
   async function call(operation, params) {
     const reply = await client.request(operation, params);
@@ -41,7 +42,7 @@ export function companionSession(client, {announce = () => {}, now = Date.now,
         if (generation !== epoch || prefs.online_enabled || prefs.cache_enabled) throw new Error("disconnected");
         update({connection: "connected", configured: prefs.provider_configured, model});
       } catch (error) {
-        client.close("disconnected");
+        if (generation === epoch) client.close("disconnected");
         throw error;
       }
       return snapshot();
