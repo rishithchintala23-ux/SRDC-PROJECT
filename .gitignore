@@ -47,3 +47,5 @@ credentials.json
 *.sqlite3-wal
 *.sqlite3-shm
 srdc-host.local.json
+tools/native_host/launcher/bin/
+tools/native_host/launcher/obj/

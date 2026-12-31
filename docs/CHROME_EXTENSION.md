@@ -7,7 +7,7 @@ SRDC Shield is an unpacked Manifest V3 extension for download monitoring, local 
 1. Open `chrome://extensions` in Chrome 106 or newer. Use a separate development profile if possible.
 2. Turn on **Developer mode** and choose **Load unpacked**. Select `D:\SRDC-Workspace\SRDC-PROJECT\extension` directly. Keep this source directory under your control.
 3. Open **SRDC Shield** from the extensions menu. Use **Dashboard** for a tab-sized view. A disconnected companion is expected on a clean environment.
-4. To use companion features, an approved installer must register `com.srdc.companion` for the exact extension ID displayed in Chrome. Keep that ID in both the manifest allowlist and the protected companion configuration. Then use **Connect**. Companion Diagnostics explains what to check after a failed connection. [Chrome unpacked-extension instructions](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world) · [Installer, rollback and uninstall design](NATIVE_HOST_INSTALLER.md)
+4. To use companion features, an approved installer must register `com.srdc.companion` for the exact extension ID displayed in Chrome and in **Companion diagnostics**. Keep that ID in both the manifest allowlist and the protected companion configuration. Phase 6A can generate a manifest proposal and run read-only preflight. Registration still requires approval. [Chrome unpacked-extension instructions](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world) · [Installer preflight and approval checklist](NATIVE_HOST_INSTALLER.md)
 
 | Available without the companion | Requires a registered, connected companion |
 | --- | --- |

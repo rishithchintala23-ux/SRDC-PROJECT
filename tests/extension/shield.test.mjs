@@ -220,6 +220,7 @@ test("popup sizing is intrinsic and dashboard exposes all eight navigation secti
     assert(html.includes(`aria-controls="${panel}"`));
     assert(html.includes(`<section id="${panel}"`));
   }
+  assert(html.includes('id="diagnostic-extension-id"'));
 });
 
 test("only a calculated digest is eligible for clipboard copy", async () => {

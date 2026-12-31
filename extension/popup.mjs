@@ -21,6 +21,7 @@ if (new URLSearchParams(location.search).get("dashboard") === "1") {
   document.title = "SRDC Shield Dashboard";
 }
 if (development) document.body.classList.add("development");
+if (/^[a-p]{32}$/.test(chrome.runtime.id)) text("diagnostic-extension-id", chrome.runtime.id);
 
 function notify(value) {
   text("notice", value);
