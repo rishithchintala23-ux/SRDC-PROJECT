@@ -1,0 +1,66 @@
+{
+  "manifest_version": 1,
+  "status": "template_unverified",
+  "artifact": {
+    "filename": null,
+    "bytes": null,
+    "sha256": null,
+    "format": null,
+    "producer": null,
+    "source_uri": null,
+    "independent_digest_source": null,
+    "license": null
+  },
+  "architecture": {
+    "implementation_repository": null,
+    "implementation_revision": null,
+    "entry_point": null,
+    "encoder_revision": null,
+    "head": null,
+    "pooling_axis": null,
+    "configuration_sha256": null,
+    "tensor_schema_sha256": null
+  },
+  "tokenizer": {
+    "implementation": null,
+    "revision": null,
+    "file_sha256": {},
+    "max_tokens_per_stream": null,
+    "padding_side": null,
+    "pad_token_id": null,
+    "attention_mask_policy": null
+  },
+  "input": {
+    "report_schema": "srdc.behavior.v1",
+    "feature_order": [],
+    "preprocessing_revision": null,
+    "observed_empty_representation": null,
+    "missing_evidence_policy": "insufficient_evidence",
+    "normalization_sha256": null
+  },
+  "output": {
+    "task": null,
+    "labels_by_id": {},
+    "calibration_revision": null
+  },
+  "training": {
+    "source_revision": null,
+    "run_id": null,
+    "dataset_revision": null,
+    "split_manifest_sha256": null,
+    "dependency_lock_sha256": null
+  },
+  "evaluation": {
+    "dataset_revision": null,
+    "protocol_revision": null,
+    "split_manifest_sha256": null,
+    "sample_count": null,
+    "metrics": {},
+    "report_sha256": null
+  },
+  "inspection": {
+    "approval_reference": null,
+    "isolation_profile_revision": null,
+    "inspected_at_utc": null
+  }
+}
