@@ -4,6 +4,8 @@ from io import BytesIO, StringIO
 import json
 from pathlib import Path
 import tempfile
+import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 from zipfile import ZIP_DEFLATED, ZipFile
@@ -78,9 +80,8 @@ class CheckpointLimitsTests(unittest.TestCase):
         import torch
         from safetensors.torch import save_file
 
-        self.addCleanup(torch.serialization.add_safe_globals, torch.serialization.get_safe_globals())
-        previous_threads = torch.get_num_threads()
-        self.addCleanup(torch.set_num_threads, previous_threads)
+        safe_globals = torch.serialization.get_safe_globals()
+        threads = torch.get_num_threads()
         state = {"linear.weight": torch.ones((2, 3), dtype=torch.float32)}
         with tempfile.TemporaryDirectory() as temporary:
             for extension, save in ((".pt", torch.save), (".safetensors", save_file)):
@@ -88,11 +89,25 @@ class CheckpointLimitsTests(unittest.TestCase):
                     path = Path(temporary, "synthetic" + extension)
                     save(state, str(path))
                     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-                    record = validator.inspect_checkpoint(path, digest, 0, 1)
+                    process = subprocess.run(
+                        [sys.executable, "-IB", validator.__file__, "--inspect", str(path),
+                         "--sha256", digest, "--isolated", "--approve-load"],
+                        capture_output=True, text=True, timeout=90, check=True,
+                    )
+                    record = json.loads(process.stdout)
                     self.assertEqual(record["tensors"]["linear.weight"],
                                      {"shape": [2, 3], "dtype": "torch.float32"})
                     self.assertEqual(record["logical_tensor_bytes"], 24)
                     self.assertEqual(record["architecture_candidates"], [])
+        self.assertEqual(torch.serialization.get_safe_globals(), safe_globals)
+        self.assertEqual(torch.get_num_threads(), threads)
+
+    def test_imported_cli_cannot_change_worker_settings(self):
+        with patch.object(validator, "inspect_checkpoint") as inspect, patch("sys.stderr", StringIO()):
+            result = validator.main(["--inspect", "synthetic.pt", "--sha256", "0" * 64,
+                                     "--isolated", "--approve-load"])
+        self.assertEqual(result, 1)
+        inspect.assert_not_called()
 
     @unittest.skipUnless(find_spec("torch"), "PyTorch is required for tensor fixtures")
     def test_rejects_unsupported_tensor_dtype_rank_and_count(self):

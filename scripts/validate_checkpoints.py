@@ -306,7 +306,7 @@ def smoke_head(torch, state, candidate, repeats):
             "warm_runs": repeats, "median_ms": statistics.median(timings)}
 
 
-def inspect_checkpoint(path, pinned_hash, repeats, threads):
+def inspect_checkpoint(path, pinned_hash, repeats):
     """Inspect one artifact in a dedicated worker process."""
     with path.open("rb") as stream:
         if not 0 < stream.seek(0, 2) <= MAX_FILE_BYTES:
@@ -319,16 +319,12 @@ def inspect_checkpoint(path, pinned_hash, repeats, threads):
             raise ValueError("checkpoint exceeds the supported file size range")
         import torch
 
-        torch.set_num_threads(threads)
-        # Some PyTorch builds register distributed classes on import. This
-        # dedicated worker accepts only the weights-only loader's built-ins.
-        torch.serialization.clear_safe_globals()
         state = restricted_load(torch, path, stream)
     metadata = tensor_metadata(torch, state)
     shapes = {name: tuple(details["shape"]) for name, details in metadata.items()}
     candidates = architecture_candidates(shapes)
     record.update(torch_version=torch.__version__, tensors=metadata,
-                  architecture_candidates=candidates, cpu_threads=threads,
+                  architecture_candidates=candidates, cpu_threads=torch.get_num_threads(),
                   logical_tensor_bytes=sum(t.numel() * t.element_size() for t in state.values()))
     if repeats:
         if len(candidates) != 1 or candidates[0] not in HEADS:
@@ -371,8 +367,14 @@ def main(argv=None):
         else:
             if args.inspect.suffix.lower() not in CHECKPOINT_SUFFIXES:
                 raise ValueError("unsupported checkpoint file extension")
-            result = inspect_checkpoint(args.inspect, args.sha256.lower(),
-                                        args.head_smoke, args.threads)
+            if __name__ != "__main__":
+                raise ValueError("inspection requires a standalone checkpoint worker process")
+            import torch
+
+            # Scope these process-wide settings to the standalone CLI only.
+            torch.set_num_threads(args.threads)
+            torch.serialization.clear_safe_globals()
+            result = inspect_checkpoint(args.inspect, args.sha256.lower(), args.head_smoke)
     except Exception as exc:
         print(f"Validation stopped ({type(exc).__name__}): {exc}", file=sys.stderr)
         return 1

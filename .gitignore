@@ -40,3 +40,10 @@ credentials.json
 *.p12
 
 .DS_Store
+
+# Companion runtime state and local operator configuration
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
+srdc-host.local.json

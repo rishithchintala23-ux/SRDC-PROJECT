@@ -110,7 +110,7 @@ class ModelCompatibilityTests(unittest.TestCase):
             checkpoint.write_bytes(b"fixture")
             with patch.object(validator, "restricted_load") as loader:
                 with self.assertRaisesRegex(ValueError, "SHA-256"):
-                    validator.inspect_checkpoint(checkpoint, "0" * 64, 0, 1)
+                    validator.inspect_checkpoint(checkpoint, "0" * 64, 0)
                 loader.assert_not_called()
 
     def test_rejects_unpatched_or_legacy_checkpoints(self):
