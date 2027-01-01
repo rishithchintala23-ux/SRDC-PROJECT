@@ -345,6 +345,7 @@ def main(argv=None):
                         help="Confirm explicit approval and independent provenance verification")
     parser.add_argument("--head-smoke", type=int, default=0, metavar="WARM_RUNS")
     parser.add_argument("--threads", type=int, default=1)
+    parser.add_argument("--expected-head", choices=HEADS)
     args = parser.parse_args(argv)
     if args.inspect and (
         not args.isolated or not args.approve_load
@@ -375,6 +376,8 @@ def main(argv=None):
             torch.set_num_threads(args.threads)
             torch.serialization.clear_safe_globals()
             result = inspect_checkpoint(args.inspect, args.sha256.lower(), args.head_smoke)
+            if args.expected_head and result["architecture_candidates"] != [args.expected_head]:
+                raise ValueError("checkpoint does not match the expected development head")
     except Exception as exc:
         print(f"Validation stopped ({type(exc).__name__}): {exc}", file=sys.stderr)
         return 1

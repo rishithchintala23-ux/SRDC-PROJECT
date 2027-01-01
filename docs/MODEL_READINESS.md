@@ -1,5 +1,7 @@
 # Model readiness
 
+See [Bounded checkpoint validation](BOUNDED_MODEL_VALIDATION.md) for the Windows worker, recovered architecture candidates, and the procedure for a separately approved inspection.
+
 Artifact identity is partially resolved. Phase 6D recomputed the raw SHA-256 of all four old/new family and binary checkpoints. Each matched the prior local inventory. The two directory names establish neither lineage nor quality. Producer identity and content remain externally dependent. [Inventory and source candidates](MODEL_COMPATIBILITY_MATRIX.md)
 
 | Implementation | Input and architecture | Evidence gap |
