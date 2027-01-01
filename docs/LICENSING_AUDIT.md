@@ -1,0 +1,15 @@
+# Licensing audit
+
+The tracked development and original local reference trees have no repository-wide LICENSE or NOTICE in the inspected file listings. The official public tree also had no visible repository-wide license. Public source visibility does not establish redistribution rights. [Official implementation](https://github.com/iDC-NEU/SRDC) · [GitHub licensing guidance](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
+
+| Material | Evidence and compatibility decision |
+| --- | --- |
+| Development extension, companion and launcher | Owner approval and contributor rights review are externally dependent. Review authorship of the proposed release allowlist before licensing. |
+| Local reference and official source | Shared paths and research implementation structure identify candidate inherited code, including Dataset, semantic preprocessing and classifier modules in the reference tree. Similarity does not prove origin. Treat research scripts as uncleared until a file-level review has source revisions, authors and permission. Shipped companion and browser paths require their own review. |
+| RDC-GPT and base GPT-2 | Model cards label the respective artifacts Apache-2.0 and MIT. Pin the exact artifacts and preserve applicable notices. Those declarations do not identify or grant rights to the four downstream checkpoints. [RDC-GPT](https://huggingface.co/zhouce/RDC-GPT) · [GPT-2](https://huggingface.co/openai-community/gpt2) |
+| Four local checkpoints and derived exports | Redistribution blocked pending producer contracts and training-data rights. Format conversion changes no license. |
+| Paper, benchmark and LATAP corpus | Separate grants needed for each source, including benchmark redistribution, Microsoft-derived material, reports and generated training text with its applicable source terms. Exclude from release scope pending review. |
+| Runtime and tooling | Chrome is user-installed. Extension has no npm runtime packages. Companion uses Python standard library and Windows APIs. Inventory the exact CPython distribution and bundled DLLs with notices. Roslyn is MIT build tooling. Research dependencies remain outside initial packaging. [Python notices](https://docs.python.org/3/license.html) · [Roslyn license](https://github.com/dotnet/roslyn/blob/main/License.txt) |
+| VirusTotal | Proprietary optional service. Public API excludes commercial products and certain business workflows. Confirm permission for intended integration and result display, or leave it unconfigured. [VirusTotal terms summary](https://docs.virustotal.com/reference/public-vs-premium-api) |
+
+Recommend Apache-2.0 for owner-cleared SRDC code, subject to contributor approval, for permissive reuse and its explicit patent grant. Apply only to material whose rights permit it. Preserve per-component terms, attribution and notices and exclude uncleared artifacts from the release allowlist. No license was adopted.
