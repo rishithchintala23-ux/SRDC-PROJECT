@@ -7,7 +7,7 @@
   "encoder": {
     "architecture": "GPT2Model",
     "preferred_source": "zhouce/RDC-GPT",
-    "preferred_revision": null,
+    "preferred_revision": "e0fae3ae629c0f8a383a740de2e9258c806baca2",
     "fallback_source": "openai-community/gpt2",
     "fallback_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
     "frozen": true,
