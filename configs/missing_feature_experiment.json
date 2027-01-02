@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "task": "binary",
+  "dataset_manifest_version": 1,
+  "split_seed": 42,
+  "training_seed": 42,
+  "encoder": {
+    "architecture": "GPT2Model",
+    "preferred_source": "zhouce/RDC-GPT",
+    "preferred_revision": null,
+    "fallback_source": "openai-community/gpt2",
+    "fallback_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "frozen": true,
+    "network": "offline",
+    "tokenizer": "GPT2Tokenizer",
+    "tokenizer_source": "openai-community/gpt2",
+    "tokenizer_revision": "607a30d783dfa663caf39e06633721c8d4cfcd7e",
+    "padding": "right-eos",
+    "max_tokens_per_stream": 1024
+  },
+  "compressor": {"kind": "adaptive_max_pool1d", "axis": "tokens", "positions": 64, "hidden_width": 768},
+  "shared_classifier": {"kind": "linear", "classes": 2, "device": "cpu", "loss": "cross_entropy"},
+  "arms": {
+    "baseline": {"training_withheld_counts": [0], "withheld_test_input": "native_empty_stream", "input_width": 344064},
+    "enhanced": {"training_withheld_counts": [0, 1, 2, 3], "sampling": "uniform_count_and_pattern", "withheld_block": "zero", "append_availability_bits": 7, "input_width": 344071}
+  },
+  "evaluation": {
+    "patterns_per_withheld_count": [1, 7, 21, 35],
+    "primary": "macro_mean_of_binary_f1_across_withheld_patterns",
+    "secondary": ["complete_input_f1", "accuracy", "precision", "recall", "false_positive_rate", "balanced_accuracy"]
+  }
+}
