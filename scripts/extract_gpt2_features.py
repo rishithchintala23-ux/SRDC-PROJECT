@@ -31,7 +31,7 @@ OPTIONAL_ASSETS = {"tokenizer_config.json", "tokenizer.json", "special_tokens_ma
 
 def dataset_rows(source, manifest_bytes, protocol):
     manifest = json.loads(manifest_bytes)
-    if (manifest["version"] != VERSION or manifest["stream_order"] != list(STREAMS)
+    if (manifest["version"] not in (VERSION, 2) or manifest["stream_order"] != list(STREAMS)
             or manifest["source_sha256"] != digest(source)):
         raise ValueError("dataset fingerprint or stream contract mismatch")
     reader = csv.DictReader(StringIO(source.decode("utf-8-sig"), newline=""))
@@ -40,6 +40,7 @@ def dataset_rows(source, manifest_bytes, protocol):
     rows = list(reader)
     groups = set()
     indices = set()
+    components = {}
     selected = []
     for part in ("train", "validation", "test"):
         for entry in manifest["protocols"][protocol]["splits"][part]:
@@ -58,6 +59,10 @@ def dataset_rows(source, manifest_bytes, protocol):
                 raise ValueError("manifest row identity, family or split mismatch")
             if protocol == "held_out_family" and family and (family in HELD_OUT) != (part == "test"):
                 raise ValueError("held-out-family split mismatch")
+            if manifest["version"] == 2:
+                component = entry["component"]
+                if not isinstance(component, str) or components.setdefault(component, part) != part:
+                    raise ValueError("similarity component crosses partitions")
             indices.add(index)
             groups.add(group)
             selected.append((index, fields))
@@ -117,9 +122,11 @@ def load_encoder(directory):
                       HF_HUB_DISABLE_TELEMETRY="1")
     from transformers import GPT2Model, GPT2Tokenizer
 
-    tokenizer = GPT2Tokenizer.from_pretrained(directory, local_files_only=True)
+    tokenizer = GPT2Tokenizer.from_pretrained(directory, local_files_only=True,
+                                              trust_remote_code=False)
     model, info = GPT2Model.from_pretrained(directory, local_files_only=True,
-                                            use_safetensors=True, output_loading_info=True)
+                                            use_safetensors=True, output_loading_info=True,
+                                            trust_remote_code=False)
     if (info.get("missing_keys") or info.get("mismatched_keys") or info.get("error_msgs")
             or set(info.get("unexpected_keys", ())) - {"lm_head.weight"}):
         raise ValueError("weights do not match the GPT-2 backbone")

@@ -1,7 +1,7 @@
 {
   "version": 1,
   "task": "binary",
-  "dataset_manifest_version": 1,
+  "dataset_manifest_version": 2,
   "split_seed": 42,
   "training_seed": 42,
   "encoder": {

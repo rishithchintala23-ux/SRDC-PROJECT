@@ -1,5 +1,7 @@
 # GPT-2 training readiness
 
+Phase 7D exercised the real frozen encoder and both classifiers on independently authored synthetic inputs. See [classifier training](CLASSIFIER_TRAINING.md) for measurements, the similarity-grouped manifest and the remaining historical dataset permission gate.
+
 ## Backbone and tokenizer
 
 The four downstream `.pth` files are outside the feature extraction workflow. The local LATAP text corpus supplies neither adapted weights nor the exact LATAP training recipe. Phase 7C verified release metadata and implemented the [offline feature extractor](FEATURE_EXTRACTION.md), which records the acquisition status and dataset-use gates.
